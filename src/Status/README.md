@@ -31,4 +31,4 @@ after expiry, increment the issuer's serial on every release and never reuse one
 Enforcing policy on the game, providing a trusted clock and handling an expired
 cache while offline are the client's jobs. No HTTP service or database is needed.
 
-Run `dotnet run --project tests/Status` for the policy tests.
+Run `dotnet test --project tests/Checks/Checks.csproj -- --filter-class Vice.Checks.StatusTests` for the policy tests.

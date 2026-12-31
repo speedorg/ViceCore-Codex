@@ -7,8 +7,7 @@ if ! command -v initdb >/dev/null; then
     export PATH
 fi
 dotnet build Vice.slnx -warnaserror
-dotnet run --no-build --project tests/Gate
-dotnet run --no-build --project tests/Status
+dotnet test --no-build --project tests/Checks/Checks.csproj
 python3 -Bu tests/rules.py
 python3 -Bu tests/recovery.py
 python3 -Bu tests/crash.py
