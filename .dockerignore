@@ -1,0 +1,5 @@
+**
+!src/Api/*.cs
+!src/Api/Api.csproj
+!src/Contract/*.cs
+!src/Contract/Contract.csproj
