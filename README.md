@@ -11,7 +11,7 @@ bash tests/run.sh
 python3 -B tests/cluster.py
 ```
 
-The second command prints the disposable API and staff addresses. Press Enter to stop and discard the data. No user account, external database or API key is needed. The first build restores Npgsql from NuGet.
+The second command prints the disposable API and staff addresses. Press Enter to stop and discard the data. No user account, external database or API key is needed. The first build restores Npgsql and the test dependencies from NuGet. For the quick C# checks alone, use `dotnet test`.
 
 ## Reference
 
@@ -21,5 +21,5 @@ The second command prints the disposable API and staff addresses. Press Enter to
 - [Offline signing-key rotation](docs/rotation.md)
 - [Backups and disaster recovery](docs/recovery.md)
 - [Private container deployment](docs/deploy.md)
-- [GitHub Actions, merge queue and local checks](docs/ci.md)
+- [GitHub Actions, merge queue, mutation tests and recovery model](docs/ci.md)
 - [Status CLI](src/Status/README.md)

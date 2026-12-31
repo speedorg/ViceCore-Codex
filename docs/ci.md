@@ -13,6 +13,36 @@ The image test starts the API read-only with all capabilities dropped, shares a 
 
 The [workflow](../.github/workflows/backend.yml) runs one standard Linux VM per pull request revision and merge group. It cancels superseded PR runs, keeps separate merge groups independent, and tests the event commit, including the combined result in the queue. There is no redundant push or scheduled job. Use **Run workflow** for a manual endurance run. Review CI changes before accepting contributions. Keep untrusted PRs off personal computers and persistent self-hosted runners.
 
+## Checking the tests
+
+`dotnet test` runs the fast xUnit suite with Microsoft.Testing.Platform. CsCheck compares city numbers with their network-order representation and checks that changing news page boundaries or restarting between pages preserves the result. To reproduce a failure, set `CsCheck_Seed` to the seed printed by CsCheck and rerun the failing test. Use `bash tests/run.sh` for the offline status CLI, live HTTP, PostgreSQL, backup and process-kill tests too.
+
+All projects treat the recommended .NET 10 analyzer warnings as errors. The build also checks method complexity, maintainability and coupling. The public `Signed` type keeps a single naming exception for API compatibility.
+
+### Optional deeper checks
+
+Use **Actions → Backend → Run workflow** and select **Check recovery with TLC and run Stryker.NET mutations**. To run the same step locally, install Node.js with npm and Java 21 alongside the SDK. Run the following after the normal tests have finished. Stryker rebuilds the test assemblies, so run it separately from other builds of this checkout.
+
+```sh
+python3 -Bu tools/deep-checks.py
+```
+
+- [Quint model](../tests/Recovery.qnt) and TLC explore all interleavings in a finite model of four records and up to three restore fences. An acknowledged record must survive replay, a restore must advance the epoch even after an interrupted attempt, and old sessions must stay closed. The model abstracts away PostgreSQL and the actual IDs. The database tests check both IDs, the external house lookup and the interrupted restore.
+- Stryker.NET changes the status policy and the news, restriction and snapshot logic and reruns the relevant tests. The script fails on surviving, uncovered or inconclusive mutations and on an empty run. Inspect ignored and noncompiling cases separately. This score covers only those sections.
+
+The first run downloads Quint, Apalache and Stryker.NET. The normal pull request and merge queue jobs need none of them.
+
+### Local lint and duplication checks
+
+Run these from the repository root with Ruff, ShellCheck and actionlint available. The clone scan uses a five-line, 50-token minimum. Review short similarities before introducing shared code.
+
+```sh
+ruff check tests tools
+shellcheck tests/run.sh tools/check-merge.sh
+actionlint
+npx --yes jscpd@5.5.0 -k 50 -l 5 -i '**/obj/**,**/bin/**,**/StrykerOutput/**,**/TestResults/**' src db tests tools
+```
+
 ## Verifying the merge queue
 
 [Queue merges to main](https://github.com/speedorg/ViceCore-Codex/rules/30748304) requires a pull request, the merge queue and `backend-verify` from GitHub Actions (app 15368). The queue allows 60 minutes for the check. The job itself times out after 25 minutes.
