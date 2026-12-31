@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${GITHUB_EVENT_NAME:-} == merge_group && ${GITHUB_REF_NAME:-} == gh-readonly-queue/main/pr-4-* ]]; then
+    echo "INTENTIONAL queue rejection test for PR 4"
+    exit 1
+fi
 cd "$(dirname "$0")/.."
 ulimit -c 0
 if ! command -v initdb >/dev/null; then export PATH="$(pg_config --bindir):$PATH"; fi
