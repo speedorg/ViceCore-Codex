@@ -49,8 +49,9 @@ static class Bans
         if (await db.Repeat(body.RequestId, input) is Guid previous)
             return new { ban = previous, repeated = true };
         var fp = await db.Scalar<string>("""
-            update bans set lifted_by=$3 where id=$1 and target=$2 and lifted_by is null returning fingerprint
-            """, body.Ban, body.Target, body.Actor) ?? throw new Fault("no-such-ban", 404);
+            update bans set lifted_by=$3 where id=$1 and target=$2 and lifted_by is null
+                and (until_at is null or until_at>$4) returning fingerprint
+            """, body.Ban, body.Target, body.Actor, db.Now) ?? throw new Fault("no-such-ban", 404);
         await Publish(db, fp);
         await db.Remember(body.RequestId, input, body.Ban);
         return new { ban = body.Ban, repeated = false };

@@ -128,7 +128,7 @@
     }},
     "/v1/staff/unban": {"post": {
       "operationId": "unban",
-      "summary": "Lift only the specified ban.",
+      "summary": "Lift only the specified active ban. Expired bans return 404.",
       "security": [{"staff":[]}],
       "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
       "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Lift"}}}},

@@ -68,10 +68,15 @@ def cases(c):
     assert len(body(c.page(a))["items"]) == 6
     assert body(c.page(b))["items"][-1]["kind"] == "unbanned"
     join(c, a, first, secret)
+    expired = ban(c, user, now+30)
+    cursor = body(c.page(a))["next"]
     ban(c, owner, now+30)
     assert not servers()
     c.page(a)
-    set_time(c, now+31)
+    set_time(c, now+30)
+    late = dict(lift, ban=expired, requestId=fresh())
+    assert c.call("staff/unban", expect=404, **late)["error"] == "no-such-ban"
+    assert body(c.page(a))["next"] == cursor
     assert len(servers()) == 2
     set_time(c, now+90)
     assert not servers()
