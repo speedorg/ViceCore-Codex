@@ -115,6 +115,22 @@ public sealed class GateTests : IDisposable
     }
 
     [Fact]
+    public void FullPageLeavesPreviousSnapshotImmutable()
+    {
+        var items = Enumerable.Range(1, 500).Select(i =>
+            new Notice(i, Guid.NewGuid(), "banned", null, null)).ToArray();
+        Assert.Equal(500, Apply(Page(items)));
+        var before = gate.Snapshot();
+        var lift = items[0] with { Cursor = 501, Kind = "unbanned" };
+        Reject("broken-text", () => Apply(Page(lift, lift)));
+        Assert.Same(before.Rules, gate.Snapshot().Rules);
+        Apply(Page(lift));
+        Assert.Equal(500, before.Rules.Count);
+        Assert.Equal(499, gate.Snapshot().Rules.Count);
+        Assert.Null(gate.Blocked(lift.Person));
+    }
+
+    [Fact]
     public void CancellationMatchesOneDeletionAndPreservesBan()
     {
         var locked = new Notice(9, person, "locked", null, Guid.NewGuid());
