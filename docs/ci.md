@@ -1,6 +1,6 @@
 # GitHub checks
 
-This repository can run entirely locally. Run `bash tests/run.sh` as an ordinary Linux user, then `dotnet build Vice.slnx --no-restore -c Release -warnaserror`. Then run the optional image step with Docker, using the CA mount from [deployment](deploy.md) when required.
+The [SDK selection](../global.json) keeps builds on the latest installed stable .NET 10 SDK, even on runners with a newer major version. Run `bash tests/run.sh` as an ordinary Linux user, then `dotnet build Vice.slnx --no-restore -c Release -warnaserror`. Then run the optional image step with Docker, using the CA mount from [deployment](deploy.md) when required.
 
 ```sh
 docker build -t vice-api:verify .
