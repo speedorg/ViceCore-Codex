@@ -1,10 +1,10 @@
 """Exercise the public and staff loopback HTTP contracts with PostgreSQL time boundaries."""
-import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
-from cluster import ROOT, body, cluster, fresh, key, port, run
-from recovery import ban, issue, join
+
+from cluster import GATE, body, cluster, fresh, key, run
 from protocol import protocol
+from recovery import ban, issue, join
 
 
 def set_time(c, seconds):
@@ -30,20 +30,28 @@ def cases(c):
     def servers():
         signer = c.call("keys", get=True)["servers"]
         token = c.call("servers", get=True)["servers"]
-        gate = ROOT / "tests/Gate/bin/Debug/net10.0/Gate.dll"
-        data = json.dumps(dict(key=signer, token=token)).encode()
-        return json.loads(run("dotnet", gate, "servers", input=data))
+        data = json.dumps({"key": signer, "token": token}).encode()
+        return json.loads(run("dotnet", GATE, "servers", input=data))
 
     assert len(servers()) == 2
     assert all(x["address"] == "ip:127.0.0.1:7777" and x["region"] == "EU" for x in servers())
     assert "secret" not in str(servers()) and owner["account"] not in str(servers())
+    for invalid in (" ", "X" * 41, "bad\nname"):
+        c.call("communities/register", token, 400, requestId=fresh(), name=invalid, cityKey=a["cityKey"])
     c.call("alive", u, 403, city=a["city"], port=9001)
+    c.call("alive", a["secret"], 400, city=a["city"], port=65536)
+    for after, ask, error in ((-1, "ok", "bad-request"), (0, "!", "bad-request"), (1, "ok", "orders-missing")):
+        path = f"news?city={a['city']}&after={after}&ask={ask}"
+        assert c.call(path, a["secret"], 400, get=True)["error"] == error
     c.call("me", a["secret"], 401)
     c.call("communities/close", u, 403, city=a["city"], requestId=fresh())
     c.call("me/delete", token, 409, requestId=fresh())
     c.call("pass", u, 400, city=a["city"], playerKey="x")
     c.call("me", u, 403, admin=True)
-    short = dict(target=user["account"], actor="mod", reason="grief", requestId=fresh(), until=now+3600)
+    short = {"target": user["account"], "actor": "mod", "reason": "grief", "requestId": fresh(), "until": now+3600}
+    for field in ("actor", "reason"):
+        c.call("staff/ban", expect=400, **{**short, field: "invalid code"})
+    c.call("staff/delete", expect=404, requestId=fresh(), actor="mod", target=fresh())
     c.call("staff/ban", u, 403, **short)
     c.call("staff/ban", c.staff, 403, admin=False, **short)
     assert c.call("me", u)["account"] == user["account"]
@@ -53,7 +61,7 @@ def cases(c):
     short_id = c.call("staff/ban", **short)["ban"]
     assert c.login(4002, 403)["detail"] == {"ban": long_id, "until": now+7200}
     c.call("staff/ban", expect=409, **dict(short, target=owner["account"]))
-    lift = dict(target=user["account"], actor="mod", ban=long_id, requestId=fresh())
+    lift = {"target": user["account"], "actor": "mod", "ban": long_id, "requestId": fresh()}
     c.call("staff/unban", **lift)
     assert c.login(4002, 403)["detail"]["ban"] == short_id
     assert body(c.page(a))["items"][-1]["until"] == now+3600
@@ -68,10 +76,15 @@ def cases(c):
     assert len(body(c.page(a))["items"]) == 6
     assert body(c.page(b))["items"][-1]["kind"] == "unbanned"
     join(c, a, first, secret)
+    expired = ban(c, user, now+30)
+    cursor = body(c.page(a))["next"]
     ban(c, owner, now+30)
     assert not servers()
     c.page(a)
-    set_time(c, now+31)
+    set_time(c, now+30)
+    late = dict(lift, ban=expired, requestId=fresh())
+    assert c.call("staff/unban", expect=404, **late)["error"] == "no-such-ban"
+    assert body(c.page(a))["next"] == cursor
     assert len(servers()) == 2
     set_time(c, now+90)
     assert not servers()
@@ -90,7 +103,7 @@ def cases(c):
     assert {m["kind"] for m in locked} == {"locked"}
     assert len({m["deletion"] for m in locked} | {deletion}) == 3
     assert user["account"] not in str(locked)
-    cancel = dict(requestId=fresh(), deletion=deletion)
+    cancel = {"requestId": fresh(), "deletion": deletion}
     c.call("me/stay", u, 409, requestId=fresh(), deletion=fresh())
     c.call("me/stay", u, **cancel)
     assert c.call("me/delete", u, requestId=request)["repeated"]
@@ -110,7 +123,7 @@ def cases(c):
         "locked", "deletion-cancelled", "locked", "gone"]
     print("PASS lock, per-city deletion references, cancel, stale retry, expiry at exactly seven days and new identity")
 
-    erase = dict(requestId=fresh(), target=owner["account"], actor="admin")
+    erase = {"requestId": fresh(), "target": owner["account"], "actor": "admin"}
     c.call("staff/delete", **erase)
     assert c.call("staff/delete", **erase)["repeated"]
     assert c.sql("select count(*) from cities where not closed") == "0"
@@ -125,45 +138,38 @@ def cases(c):
 
 
 def concurrent(c):
-    other = copy.copy(c)
-    other.env = dict(c.env, VICE_PORT=str(port()), VICE_STAFF_PORT=str(port()))
-    other.service = None
-    other.start()
-    try:
-        with ThreadPoolExecutor(32) as pool:
-            def many(fn):
-                return list(pool.map(lambda i: fn((c, other)[i%2], i), range(200)))
+    with c.peer() as other, ThreadPoolExecutor(32) as pool:
+        def many(fn):
+            return list(pool.map(lambda i: fn((c, other)[i%2], i), range(200)))
 
-            players = many(lambda s, i: s.login(9090))
-            assert len({p["account"] for p in players}) == 1
-            assert len({p["token"] for p in players}) == 200
-            owner = c.login(9091)
-            city_key = key()[0]
+        players = many(lambda s, i: s.login(9090))
+        assert len({p["account"] for p in players}) == 1
+        assert len({p["token"] for p in players}) == 200
+        owner = c.login(9091)
+        city_key = key()[0]
 
-            def create(s, i):
-                result = s.call("communities/register", owner["token"], (200, 400),
-                                name=f"Test {i}", cityKey=city_key, requestId=fresh())
-                if "error" in result:
-                    assert result["error"] == "too-many"
-                    return None
-                return result
+        def create(s, i):
+            result = s.call("communities/register", owner["token"], (200, 400),
+                            name=f"Test {i}", cityKey=city_key, requestId=fresh())
+            if "error" in result:
+                assert result["error"] == "too-many"
+                return None
+            return result
 
-            cities = [t for t in many(create) if t]
-            assert len(cities) == 3
-            pub = key()[0]
-            cards = many(lambda s, i: issue(s, players[i], cities[0], pub))
-            assert len({p["person"] for p in cards}) == 1
-            assert issue(c, players[0], cities[0], key()[0])["person"] == cards[0]["person"]
-            assert issue(c, players[0], cities[1], pub, 400)["error"] == "key-used-elsewhere"
-            c.call("logout", players[0]["token"])
-            other.call("me", players[0]["token"], 401)
-            other.call("logout-all", players[1]["token"])
-            c.call("me", players[-1]["token"], 401)
-            assert c.sql("select count(*) from sessions") == "1"
-            print("PASS two processes, 200 logins / 200 registrations / 200 passes, 1 account, 3 cities,"
-                  " 1 person, rotated key isolation and cross-process logout")
-    finally:
-        other.stop()
+        cities = [t for t in many(create) if t]
+        assert len(cities) == 3
+        pub = key()[0]
+        cards = many(lambda s, i: issue(s, players[i], cities[0], pub))
+        assert len({p["person"] for p in cards}) == 1
+        assert issue(c, players[0], cities[0], key()[0])["person"] == cards[0]["person"]
+        assert issue(c, players[0], cities[1], pub, 400)["error"] == "key-used-elsewhere"
+        c.call("logout", players[0]["token"])
+        other.call("me", players[0]["token"], 401)
+        other.call("logout-all", players[1]["token"])
+        c.call("me", players[-1]["token"], 401)
+        assert c.sql("select count(*) from sessions") == "1"
+        print("PASS two processes, 200 logins / 200 registrations / 200 passes, 1 account, 3 cities,"
+              " 1 person, rotated key isolation and cross-process logout")
 
 
 if __name__ == "__main__":

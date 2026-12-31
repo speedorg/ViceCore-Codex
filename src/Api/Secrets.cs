@@ -9,7 +9,7 @@ static class Tokens
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
 
-sealed class Secrets
+sealed class Secrets : IDisposable
 {
     static readonly string[] Kinds = ["pass", "news", "servers"];
     readonly Dictionary<string, ECDsa> signers = [];
@@ -66,6 +66,11 @@ sealed class Secrets
             History = SigningHistory.Verify(File.ReadAllText(root), Document);
             if (History.Current != Pins) throw new InvalidOperationException("Signer mismatch");
         }
+    }
+
+    public void Dispose()
+    {
+        foreach (var key in signers.Values) key.Dispose();
     }
 
     public bool Staff(string token) => CryptographicOperations.FixedTimeEquals(

@@ -1,7 +1,6 @@
 """Check the raw HTTP response, including errors generated before handlers run."""
 import json
 from http.client import HTTPConnection
-from cluster import cluster
 
 
 def protocol(c):

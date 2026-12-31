@@ -1,8 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Npgsql;
 
 sealed class Recovery(Secrets keys)
 {
-    internal record Entry(long Seq, long Epoch, string Previous, string Body, string Mac)
+    internal sealed record Entry(long Seq, long Epoch, string Previous, string Body, string Mac)
     {
         internal static Entry Read(NpgsqlDataReader r) =>
             new(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4));
@@ -21,7 +22,7 @@ sealed class Recovery(Secrets keys)
     Entry Create(long seq, long epoch, string previous, string body) =>
         new(seq, epoch, previous, body, signers.Sign(keys, signers.Current, seq, epoch, previous, body));
 
-    static void Require(bool valid)
+    static void Require([DoesNotReturnIf(false)] bool valid)
     {
         if (!valid) throw new InvalidOperationException("Database and journal do not match");
     }
@@ -85,47 +86,57 @@ sealed class Recovery(Secrets keys)
 
         bool restore = mode == "restore";
         var (head, sent, tip) = await Inspect(main, sink);
-        if (head.Seq == (tip?.Seq ?? 0) + 1)
-        {
-            Require(!sent);
-            Require(tip == null ? head.Seq == 1 : head.Previous == tip.Mac && head.Epoch == tip.Epoch);
-            await head.Append(sink);
-            tip = head;
-        }
-        Require(tip == head || restore && tip?.Seq > head.Seq);
-        var generation = signers.Generation(tip!.Mac);
+        tip = await ConfirmPending(sink, head, sent, tip);
+        Require(tip == head || restore && tip.Seq > head.Seq);
+        var generation = signers.Generation(tip.Mac);
         Require(generation == signers.Current || mode == "activate" && generation == signers.Current - 1);
         if (mode is "check" or "activate" || restore)
-        {
-            Entry? last = null;
-            do
-            {
-                var batch = await sink.Rows("select * from journal where seq>$1 order by seq limit 256",
-                    Entry.Read, last?.Seq ?? 0);
-                Require(batch.Count > 0);
-                foreach (var row in batch)
-                {
-                    Verify(row);
-                    Require(row.Seq == (last?.Seq ?? 0) + 1);
-                    Require(last == null ? row.Epoch == 1 : row.Previous == last.Mac &&
-                        (row.Epoch == last.Epoch || row.Epoch == last.Epoch + 1));
-                    if (row.Seq == head.Seq) Require(row == head);
-                    if (row.Seq > head.Seq) await main.Exec("select replay($1::jsonb)", row.Body);
-                    last = row;
-                }
-            } while (last != tip);
-        }
+            await VerifyAndReplay(main, sink, head, tip);
         if (!restore)
         {
             if (!sent) await main.Exec("update head set sent=true");
             return head;
         }
 
-        var next = Create(checked(tip!.Seq + 1), checked(tip.Epoch + 1), tip.Mac, "[]");
+        var next = Create(checked(tip.Seq + 1), checked(tip.Epoch + 1), tip.Mac, "[]");
         await next.Append(sink);
         await main.Exec("truncate sessions,heartbeats,changes");
         await next.Save(main, true);
         return next;
+    }
+
+    static async Task<Entry> ConfirmPending(Sql sink, Entry head, bool sent, Entry? tip)
+    {
+        if (head.Seq == (tip?.Seq ?? 0) + 1)
+        {
+            Require(!sent);
+            Require(tip == null ? head.Seq == 1 : head.Previous == tip.Mac && head.Epoch == tip.Epoch);
+            await head.Append(sink);
+            return head;
+        }
+        Require(tip != null);
+        return tip;
+    }
+
+    async Task VerifyAndReplay(Sql main, Sql sink, Entry head, Entry tip)
+    {
+        Entry? last = null;
+        do
+        {
+            var batch = await sink.Rows("select * from journal where seq>$1 order by seq limit 256",
+                Entry.Read, last?.Seq ?? 0);
+            Require(batch.Count > 0);
+            foreach (var row in batch)
+            {
+                Verify(row);
+                Require(row.Seq == (last?.Seq ?? 0) + 1);
+                Require(last == null ? row.Epoch == 1 : row.Previous == last.Mac &&
+                    (row.Epoch == last.Epoch || row.Epoch == last.Epoch + 1));
+                if (row.Seq == head.Seq) Require(row == head);
+                if (row.Seq > head.Seq) await main.Exec("select replay($1::jsonb)", row.Body);
+                last = row;
+            }
+        } while (last != tip);
     }
 
     public async Task<Entry> Stage(Db db, Entry head)

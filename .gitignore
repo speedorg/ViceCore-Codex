@@ -4,3 +4,5 @@ obj/
 *.bundle
 .env
 __pycache__/
+TestResults/
+StrykerOutput/

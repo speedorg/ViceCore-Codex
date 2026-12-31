@@ -1,8 +1,8 @@
 """Compare read throughput against a private stock or deliberately delayed PostgreSQL."""
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
-from cluster import cluster
 
+from cluster import cluster
 
 with cluster() as c:
     user = c.login(771)

@@ -5,6 +5,8 @@ using System.Text.Json;
 
 namespace Vice;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720",
+    Justification = "Public API for signed documents. Signed describes a signature, not a numeric type.")]
 public static class Signed
 {
     const int MaxLength = 1_400_000;
@@ -15,7 +17,7 @@ public static class Signed
         RespectNullableAnnotations = true
     };
 
-    public static ECDsa Public(string spki)
+    public static ECDsa Public(string? spki)
     {
         if (spki is not { Length: 124 }) throw new FormatException("bad-key");
         var key = ECDsa.Create();

@@ -1,10 +1,8 @@
 """Observe actual lock waits rather than inferring overlap from request timings."""
-import copy
-import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from cluster import body, cluster, fresh, key, port
+from cluster import body, cluster, fresh, key
 from crash import held, waiting
 from recovery import ban, issue, join
 from rules import set_time
@@ -25,18 +23,11 @@ def blocked(c, predicate):
 
 def parallel_reads(c, pool, operation, *args):
     head = c.sql("select seq from head")
-    with subprocess.Popen(["psql", "-XAtq", "-vON_ERROR_STOP=1", "-d", "game"], env=c.env,
-                          text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
-        print("begin; lock sessions in access exclusive mode; select 'held';", file=p.stdin, flush=True)
-        assert p.stdout.readline().strip() == "held"
-        try:
-            calls = [pool.submit(operation, *args) for _ in range(2)]
-            blocked(c, "relation='sessions'::regclass and mode='AccessShareLock'")
-            assert pool.submit(c.call, "well", get=True).result(5)["epoch"] == 1
-            assert not any(call.done() for call in calls)
-        finally:
-            p.stdin.close()
-            assert p.wait(5) == 0
+    with held(c, "game", "sessions", "access exclusive"):
+        calls = [pool.submit(operation, *args) for _ in range(2)]
+        blocked(c, "relation='sessions'::regclass and mode='AccessShareLock'")
+        assert pool.submit(c.call, "well", get=True).result(5)["epoch"] == 1
+        assert not any(call.done() for call in calls)
     results = [call.result(5) for call in calls]
     assert c.sql("select seq from head") == c.sql("select max(seq) from journal", "recovery") == head
     return results
@@ -130,12 +121,6 @@ if __name__ == "__main__":
         server = test.city(owner["token"], "North")
         heartbeats(test, workers, owner, server)
         renewals(test, workers, user, server)
-        peer = copy.copy(test)
-        peer.env = dict(test.env, VICE_PORT=str(port()), VICE_STAFF_PORT=str(port()))
-        peer.service = None
-        try:
-            peer.start()
+        with test.peer() as peer:
             ordered_writes(test, peer, workers, user, server)
-        finally:
-            peer.stop()
         expiry(test, workers, server)

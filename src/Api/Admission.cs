@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-sealed class Admission(int capacity)
+sealed class Admission(int capacity) : IDisposable
 {
     readonly SemaphoreSlim slots = new(capacity, capacity);
     int waiting;
@@ -19,6 +19,7 @@ sealed class Admission(int capacity)
         }
     }
 
+    public void Dispose() => slots.Dispose();
     public void Release() => slots.Release();
 
     public object Snapshot() => new

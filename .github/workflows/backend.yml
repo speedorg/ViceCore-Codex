@@ -6,6 +6,10 @@ on:
     types: [checks_requested]
   workflow_dispatch:
     inputs:
+      deep_checks:
+        description: Check recovery with TLC and run Stryker.NET mutations
+        type: boolean
+        default: false
       soak_minutes:
         description: Optional load test in minutes (0 to 10)
         default: '0'
@@ -60,3 +64,10 @@ jobs:
         env:
           MINUTES: ${{ inputs.soak_minutes }}
         run: python3 -Bu tests/soak.py --seconds "$((MINUTES * 60))"
+      - name: Optional recovery model and mutation testing
+        if: github.event_name == 'workflow_dispatch' && inputs.deep_checks
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          python3 -Bu tools/deep-checks.py

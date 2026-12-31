@@ -6,6 +6,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Gate/Gate.csproj" />
-    <Project Path="tests/Status/StatusTests.csproj" />
+    <Project Path="tests/Checks/Checks.csproj" />
   </Folder>
 </Solution>

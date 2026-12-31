@@ -4,9 +4,9 @@ using Vice;
 
 static class Integration
 {
-    record DirectoryInput(string Key, string Token);
-    record Input(Guid City, Guid Person, string CityKey, string PassKey, string NewsKey, string Player, string Pass);
-    record Reply(string News, string? Blocked, bool Renew = false);
+    sealed record DirectoryInput(string Key, string Token);
+    sealed record Input(Guid City, Guid Person, string CityKey, string PassKey, string NewsKey, string Player, string Pass);
+    sealed record Reply(string News, string? Blocked, bool Renew = false);
     static T Read<T>() => JsonSerializer.Deserialize<T>(Console.ReadLine()!, JsonSerializerOptions.Web)!;
 
     public static void Servers()
@@ -31,7 +31,7 @@ static class Integration
             var challenge = gate.Begin();
             var proof = CityGate.Prove(player, challenge.Nonce, input.CityKey);
             var verified = challenge.Admit(input.Pass, proof);
-            if (verified != input.Person) throw new Exception("unexpected person");
+            if (verified != input.Person) throw new InvalidOperationException("unexpected person");
             return verified;
         }
 
@@ -39,10 +39,10 @@ static class Integration
         Console.WriteLine(gate.Ask());
         var reply = Read<Reply>();
         gate.Apply(reply.News);
-        if (gate.Blocked(input.Person) != reply.Blocked) throw new Exception("unexpected restriction");
+        if (gate.Blocked(input.Person) != reply.Blocked) throw new InvalidOperationException("unexpected restriction");
         var expected = reply.Renew ? "pass-renew" : reply.Blocked;
-        try { Console.WriteLine(CityNumber.Bits(Join()).ToString("x32")); }
+        try { Console.WriteLine(CityNumber.Bits(Join()).ToString("x32", System.Globalization.CultureInfo.InvariantCulture)); }
         catch (FormatException e) when (e.Message == expected) { return; }
-        if (expected != null) throw new Exception("stale or blocked pass admitted");
+        if (expected != null) throw new InvalidOperationException("stale or blocked pass admitted");
     }
 }

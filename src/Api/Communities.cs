@@ -3,10 +3,10 @@ using Vice;
 
 static class Communities
 {
-    public record Register(Guid RequestId, string Name, string CityKey);
-    public record Rotate(Guid RequestId, Guid City, string CityKey);
-    public record Close(Guid RequestId, Guid City);
-    public record Heartbeat(Guid City, int Port, int Players = 0, string Region = "");
+    public sealed record Register(Guid RequestId, string Name, string CityKey);
+    public sealed record Rotate(Guid RequestId, Guid City, string CityKey);
+    public sealed record Close(Guid RequestId, Guid City);
+    public sealed record Heartbeat(Guid City, int Port, int Players = 0, string Region = "");
 
     public static void Map(WebApplication app)
     {
@@ -23,7 +23,6 @@ static class Communities
 
     public static void ValidateKey(string? key)
     {
-        if (string.IsNullOrEmpty(key) || key.Length > 256) throw new Fault("bad-key");
         try { Signed.Public(key).Dispose(); }
         catch (FormatException) { throw new Fault("bad-key"); }
     }

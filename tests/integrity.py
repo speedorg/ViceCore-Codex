@@ -2,6 +2,7 @@
 import base64
 import os
 import subprocess
+
 from cluster import cluster, run
 from recovery import refused
 
@@ -34,7 +35,7 @@ def integrity(c):
     for query in ("delete from journal", "update journal set epoch=epoch+1", "truncate journal",
                   "insert into journal select seq,epoch,previous,'[]',mac from journal where seq=2"):
         r = subprocess.run(["psql", "-U", "vice", "-X", "-d", "recovery", "-vON_ERROR_STOP=1", "-c", query],
-                           env=c.env, capture_output=True)
+                           env=c.env, check=False, capture_output=True)
         assert r.returncode and (b'permission denied' in r.stderr or b'duplicate key' in r.stderr)
     c.cli("check")
     c.sql("update head set sent=false")

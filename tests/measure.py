@@ -1,6 +1,7 @@
 """Loopback timing sample, no external accounts or running service needed."""
 from statistics import median
 from time import perf_counter
+
 from cluster import cluster
 
 with cluster() as c:

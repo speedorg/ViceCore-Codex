@@ -3,13 +3,13 @@ using Vice;
 
 static class Keysets
 {
-    record Sample(string Root, string Previous, string Active, string OtherRoot, string[] Old, string[] Fresh);
+    sealed record Sample(string Root, string Previous, string Active, string OtherRoot, string[] Old, string[] Fresh);
 
     static void Refuse(Action verify)
     {
         try { verify(); }
         catch (FormatException) { return; }
-        throw new Exception("Accepted retired or untrusted material");
+        throw new InvalidOperationException("Accepted retired or untrusted material");
     }
 
     public static void Run()

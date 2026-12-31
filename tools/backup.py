@@ -1,9 +1,9 @@
 """Publish one private, verified PostgreSQL custom archive without overwriting an earlier one."""
 import argparse
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 
 def backup(target):
@@ -34,4 +34,4 @@ if __name__ == "__main__":
     try:
         backup(parser.parse_args().archive)
     except (OSError, subprocess.CalledProcessError) as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from error

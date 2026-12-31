@@ -1,9 +1,9 @@
 """Temporary real PostgreSQL, HTTP processes and test client. Requires a Linux user other than root."""
 import base64
 import contextlib
+import copy
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import tempfile
@@ -11,9 +11,11 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "src/Api/bin/Debug/net10.0/Api.dll"
+GATE = ROOT / "tests/Gate/bin/Debug/net10.0/Gate.dll"
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -42,6 +44,13 @@ def port():
         return s.getsockname()[1]
 
 
+def listeners(preview=None):
+    player, staff = preview or port(), port()
+    while staff == player:
+        staff = port()
+    return {"VICE_PORT": str(player), "VICE_STAFF_PORT": str(staff)}
+
+
 class Cluster:
     def __init__(self, folder, preview=None):
         self.preview = preview
@@ -52,9 +61,7 @@ class Cluster:
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "VICE_"))}
         self.env.update(PGHOST=folder, PGUSER="tester", PGPORT="5432",
                         VICE_MODE="stand-in", VICE_KEYS=str(self.keys),
-                        VICE_PORT=str(preview or port()), VICE_STAFF_PORT=str(port()))
-        while self.env["VICE_STAFF_PORT"] == self.env["VICE_PORT"]:
-            self.env["VICE_STAFF_PORT"] = str(port())
+                        **listeners(preview))
         self.db("game")
         self.env["VICE_JOURNAL"] = self.connection("recovery")
 
@@ -68,8 +75,13 @@ class Cluster:
     def sql(self, statement, name=None):
         return run("psql", "-XAtq", "-vON_ERROR_STOP=1", "-d", name or self.database, "-c", statement, env=self.env)
 
-    def cli(self, command):
-        return run("dotnet", API, command, env=self.env)
+    def cli(self, *args):
+        return run("dotnet", API, *args, env=self.env)
+
+    def restore_sql(self, name, backup):
+        self.db(name)
+        run("createdb", name, env=self.env)
+        run("psql", "-Xq", "-d", name, "-vON_ERROR_STOP=1", "-f", backup, env=self.env)
 
     def install(self, initialize):
         self.sql("create role vice login", "postgres")
@@ -84,6 +96,17 @@ class Cluster:
         if initialize:
             self.cli("init")
             self.start()
+
+    @contextlib.contextmanager
+    def peer(self):
+        other = copy.copy(self)
+        other.env = dict(self.env, **listeners())
+        other.service = None
+        try:
+            other.start()
+            yield other
+        finally:
+            other.stop()
 
     def start(self):
         self.service = subprocess.Popen(["dotnet", API] + (["preview"] if self.preview else []), env=self.env)
@@ -129,7 +152,7 @@ class Cluster:
         return self.call("token", steamId=str(steam), expect=expect)
 
     def city(self, owner, name):
-        info = dict(name=name, cityKey=key()[0], requestId=fresh())
+        info = {"name": name, "cityKey": key()[0], "requestId": fresh()}
         result = self.call("communities/register", owner, **info)
         assert self.call("communities/register", owner, **info) == dict(result, repeated=True, secret=None)
         return result | info
@@ -140,7 +163,7 @@ class Cluster:
 
 
 @contextlib.contextmanager
-def cluster(preview=None, *, initialize=True):
+def postgres(preview=None):
     if not __debug__:
         raise RuntimeError("Run without -O to enable assertions")
     with tempfile.TemporaryDirectory(prefix="vice-") as path:
@@ -150,11 +173,18 @@ def cluster(preview=None, *, initialize=True):
         run("pg_ctl", "-D", c.pg, "-o", f"-k '{path}' -h '' -c jit=off", "-l", c.root / "db.log",
             "-w", "start", env=c.env)
         try:
-            c.install(initialize)
             yield c
         finally:
             c.stop()
-            run("pg_ctl", "-D", c.pg, "-m", "fast", "-w", "stop", env=c.env)
+            if (c.pg / "postmaster.pid").exists():
+                run("pg_ctl", "-D", c.pg, "-m", "fast", "-w", "stop", env=c.env)
+
+
+@contextlib.contextmanager
+def cluster(preview=None, *, initialize=True):
+    with postgres(preview) as c:
+        c.install(initialize)
+        yield c
 
 
 if __name__ == "__main__":

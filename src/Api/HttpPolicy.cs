@@ -1,7 +1,17 @@
 using Npgsql;
 
-static class HttpPolicy
+static partial class HttpPolicy
 {
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unavailable {Type} {Code}")]
+    static partial void Unavailable(ILogger logger, string type, string? code);
+
+    public static void CheckCode(string value, int limit = 64)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > limit ||
+            !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            throw new Fault("bad-request");
+    }
+
     public static string Bearer(this HttpContext h)
     {
         var auth = h.Request.Headers.Authorization.ToString();
@@ -33,7 +43,7 @@ static class HttpPolicy
             }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
             {
-                app.Logger.LogError("Unavailable {Type} {Code}", e.GetType().Name, (e as PostgresException)?.SqlState);
+                Unavailable(app.Logger, e.GetType().Name, (e as PostgresException)?.SqlState);
                 h.Response.StatusCode = 503;
                 h.Response.Headers.RetryAfter = "2";
                 await h.Response.WriteAsJsonAsync(new { error = "try-again" });

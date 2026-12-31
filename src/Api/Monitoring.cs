@@ -55,7 +55,10 @@ sealed class Monitoring
                 uptimeSeconds = Stopwatch.GetElapsedTime(started).TotalSeconds,
                 database = store.Activity(),
                 queuedLogins = logins.Pending,
-                inFlight, completed, totalMilliseconds, maxMilliseconds,
+                inFlight,
+                completed,
+                totalMilliseconds,
+                maxMilliseconds,
                 byStatus = new Dictionary<int, long>(byStatus)
             };
     }

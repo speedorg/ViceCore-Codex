@@ -4,8 +4,8 @@ import re
 import uuid
 from http.client import HTTPConnection
 from urllib.parse import urlencode
-from cluster import ROOT, cluster, fresh, key
 
+from cluster import ROOT, cluster, fresh, key
 
 spec = json.loads((ROOT / "docs/openapi.json").read_text())
 operations = {op["operationId"]: (path, verb, op)
@@ -109,7 +109,7 @@ def exercise(c):
     wish = send("requestDeletion", token, requestId=fresh())
     send("stay", token, requestId=fresh(), deletion=wish["deletion"])
     wish = send("requestDeletion", token, requestId=fresh())
-    staff = dict(actor="operator", target=target)
+    staff = {"actor": "operator", "target": target}
     send("staffStay", requestId=fresh(), deletion=wish["deletion"], **staff)
     ban = send("ban", requestId=fresh(), reason="test", **staff)["ban"]
     send("news", secret, city=city, after=0, ask="fixture")

@@ -1,32 +1,23 @@
 """Destroy a disposable primary PostgreSQL cluster and recover onto a third cluster."""
-from contextlib import contextmanager
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-from cluster import Cluster, ROOT, body, cluster, key, run
+from contextlib import contextmanager
+from pathlib import Path
+
+from cluster import ROOT, body, cluster, key, postgres, run
 from recovery import ban, issue, refused
 
 
 @contextmanager
 def primary(journal):
-    with tempfile.TemporaryDirectory(prefix="primary-") as path:
-        c = Cluster(path)
+    with postgres() as c:
         c.env["VICE_JOURNAL"] = journal.connection("recovery")
-        run("initdb", "-D", c.pg, "-U", "tester", "--no-locale", "-E", "UTF8",
-            "--auth-local=trust", "--auth-host=reject", env=c.env)
-        run("pg_ctl", "-D", c.pg, "-o", f"-k '{path}' -h '' -c jit=off", "-l", c.root / "db.log",
-            "-w", "start", env=c.env)
-        try:
-            c.sql("create role vice login", "postgres")
-            run("createdb", "-O", "vice", "game", env=c.env)
-            yield c
-        finally:
-            c.stop()
-            if (c.pg / "postmaster.pid").exists():
-                run("pg_ctl", "-D", c.pg, "-m", "fast", "-w", "stop", env=c.env)
+        c.sql("create role vice login", "postgres")
+        run("createdb", "-O", "vice", "game", env=c.env)
+        yield c
 
 
 def snapshot(c, archive):
@@ -34,10 +25,10 @@ def snapshot(c, archive):
     env = dict(c.env, PGUSER="vice", PGDATABASE="game")
     run(*cmd, env=env)
     assert archive.stat().st_mode & 0o777 == 0o600
-    retry = subprocess.run(cmd, env=env, capture_output=True)
+    retry = subprocess.run(cmd, env=env, check=False, capture_output=True)
     assert retry.returncode != 0 and b"new output path" in retry.stderr
     wrong = archive.with_suffix(".wrong")
-    result = subprocess.run([*cmd[:-1], wrong], env=dict(env, PGDATABASE="postgres"), capture_output=True)
+    result = subprocess.run([*cmd[:-1], wrong], env=dict(env, PGDATABASE="postgres"), check=False, capture_output=True)
     assert result.returncode != 0 and not wrong.exists()
     assert not list(archive.parent.glob(".partial-*"))
     print("PASS private backup, existing file preserved, wrong database refused")
@@ -60,7 +51,7 @@ def disaster(journal, external):
         snapshot(old, archive)
         player = old.login(6102)
         public = [key()[0], key()[0]]
-        persons = [issue(old, player, city, pk)["person"] for city, pk in zip(cities, public)]
+        persons = [issue(old, player, city, pk)["person"] for city, pk in zip(cities, public, strict=True)]
         assert len(set(persons)) == 2
         save.write_text(json.dumps({persons[0]: "house-99"}))
         banned = old.login(6103)
@@ -88,7 +79,7 @@ def disaster(journal, external):
             assert new.call("me", prior["token"], 401)["error"] == "session-over"
         again = new.login(6102)
         assert again["account"] == player["account"]
-        restored = [issue(new, again, city, pk)["person"] for city, pk in zip(cities, public)]
+        restored = [issue(new, again, city, pk)["person"] for city, pk in zip(cities, public, strict=True)]
         assert restored == persons and json.loads(save.read_text())[restored[0]] == "house-99"
         assert new.login(6103, 403)["error"] == "banned"
         news = body(new.page(cities[0]))["items"]

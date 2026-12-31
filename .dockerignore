@@ -1,4 +1,6 @@
 **
+!Directory.Build.props
+!.editorconfig
 !src/Api/*.cs
 !src/Api/Api.csproj
 !src/Contract/*.cs

@@ -14,6 +14,7 @@ public sealed record CityState(Guid City, long Epoch, long Cursor, long Time,
 
 public sealed class CityGate
 {
+    static readonly CityRule Empty = new();
     readonly Lock sync = new();
     readonly string cityKey;
     readonly ECDsa passKey, newsKey;
@@ -75,30 +76,32 @@ public sealed class CityGate
                 throw new FormatException("wrong-news");
             if (page.After != state.Cursor) throw new FormatException("orders-missing");
             var cursor = page.After;
-            var rules = state.Rules;
+            var rules = state.Rules.ToBuilder();
             foreach (var item in page.Items)
             {
                 if (item == null || item.Cursor <= cursor || item.Person == Guid.Empty)
                     throw new FormatException("broken-text");
                 cursor = item.Cursor;
-                var old = rules.GetValueOrDefault(item.Person) ?? new CityRule();
-                var updated = item.Kind switch
-                {
-                    "banned" => old with { BanUntil = item.Until ?? long.MaxValue },
-                    "unbanned" => old with { BanUntil = 0 },
-                    "locked" when item.Deletion.HasValue => old with { Deletion = item.Deletion },
-                    "deletion-cancelled" when old.Deletion == item.Deletion => old with { Deletion = null },
-                    "deletion-cancelled" => old,
-                    "gone" => new CityRule(Gone: true),
-                    _ => throw new FormatException("broken-text")
-                };
-                rules = updated == new CityRule() ? rules.Remove(item.Person) : rules.SetItem(item.Person, updated);
+                var updated = ApplyRule(rules.GetValueOrDefault(item.Person, Empty), item);
+                if (updated == Empty) rules.Remove(item.Person);
+                else rules[item.Person] = updated;
             }
             if (page.Next != cursor) throw new FormatException("orders-missing");
-            Publish(new(state.City, page.Epoch, cursor, page.Time, rules), null, anchor + Elapsed(askedAt));
+            Publish(new(state.City, page.Epoch, cursor, page.Time, rules.ToImmutable()), null, anchor + Elapsed(askedAt));
             return page.Items.Length;
         }
     }
+
+    static CityRule ApplyRule(CityRule old, Notice item) => item.Kind switch
+    {
+        "banned" => old with { BanUntil = item.Until ?? long.MaxValue },
+        "unbanned" => old with { BanUntil = 0 },
+        "locked" when item.Deletion.HasValue => old with { Deletion = item.Deletion },
+        "deletion-cancelled" when old.Deletion == item.Deletion => old with { Deletion = null },
+        "deletion-cancelled" => old,
+        "gone" => new CityRule(Gone: true),
+        _ => throw new FormatException("broken-text")
+    };
 
     public string? Blocked(Guid person)
     {
@@ -195,7 +198,7 @@ public sealed class CityGate
         var pass = Signed.Read<Pass>(passKey, "pass", token);
         if (pass.City != state.City || pass.CityKey != cityKey) throw new FormatException("pass-other-server");
         if (pass.Epoch < state.Epoch) throw new FormatException("pass-renew");
-        if (pass.Person == Guid.Empty || pass.Issued <= 0 || pass.Expires - pass.Issued != 72 * 3600)
+        if (pass.Person == Guid.Empty || pass.Issued <= 0 || pass.Expires - pass.Issued != Pass.LifetimeSeconds)
             throw new FormatException("pass-bad");
         if (pass.Issued > Now) throw new FormatException("pass-early");
         if (pass.Expires <= Now) throw new FormatException("pass-old");
