@@ -1,9 +1,8 @@
 """Exercise single-use refresh, the schema upgrade and per-operator staff identity."""
-import copy
 import hashlib
 import secrets
 from concurrent.futures import ThreadPoolExecutor
-from cluster import ROOT, cluster, fresh, port, run
+from cluster import ROOT, cluster, fresh, run
 from rules import set_time
 
 
@@ -34,17 +33,11 @@ def sessions(c):
     for token in (first["token"], first["refreshToken"]):
         assert token not in db and token not in history
         assert hashlib.sha256(token.encode()).hexdigest().upper() in db
-    other = copy.copy(c)
-    other.env = dict(c.env, VICE_PORT=str(port()), VICE_STAFF_PORT=str(port()))
-    other.service = None
-    try:
-        other.start()
+    with c.peer() as other:
         with ThreadPoolExecutor(8) as pool:
             results = list(pool.map(lambda i: refresh((c, other)[i % 2], first, (200, 401)), range(8)))
         current, = [r for r in results if "token" in r]
         assert results.count({"error": "session-over", "detail": None}) == 7
-    finally:
-        other.stop()
     assert current["account"] == first["account"]
     assert current["token"] != first["token"] and current["refreshToken"] != first["refreshToken"]
     c.call("me", first["token"], 401)

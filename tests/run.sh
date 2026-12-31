@@ -2,7 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ulimit -c 0
-if ! command -v initdb >/dev/null; then export PATH="$(pg_config --bindir):$PATH"; fi
+if ! command -v initdb >/dev/null; then
+    PATH="$(pg_config --bindir):$PATH"
+    export PATH
+fi
 dotnet build Vice.slnx -warnaserror
 dotnet run --no-build --project tests/Gate
 dotnet run --no-build --project tests/Status

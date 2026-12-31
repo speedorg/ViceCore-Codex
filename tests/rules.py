@@ -1,8 +1,7 @@
 """Exercise the public and staff loopback HTTP contracts with PostgreSQL time boundaries."""
-import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
-from cluster import ROOT, body, cluster, fresh, key, port, run
+from cluster import GATE, body, cluster, fresh, key, run
 from recovery import ban, issue, join
 from protocol import protocol
 
@@ -30,9 +29,8 @@ def cases(c):
     def servers():
         signer = c.call("keys", get=True)["servers"]
         token = c.call("servers", get=True)["servers"]
-        gate = ROOT / "tests/Gate/bin/Debug/net10.0/Gate.dll"
         data = json.dumps(dict(key=signer, token=token)).encode()
-        return json.loads(run("dotnet", gate, "servers", input=data))
+        return json.loads(run("dotnet", GATE, "servers", input=data))
 
     assert len(servers()) == 2
     assert all(x["address"] == "ip:127.0.0.1:7777" and x["region"] == "EU" for x in servers())
@@ -130,11 +128,7 @@ def cases(c):
 
 
 def concurrent(c):
-    other = copy.copy(c)
-    other.env = dict(c.env, VICE_PORT=str(port()), VICE_STAFF_PORT=str(port()))
-    other.service = None
-    other.start()
-    try:
+    with c.peer() as other:
         with ThreadPoolExecutor(32) as pool:
             def many(fn):
                 return list(pool.map(lambda i: fn((c, other)[i%2], i), range(200)))
@@ -167,8 +161,6 @@ def concurrent(c):
             assert c.sql("select count(*) from sessions") == "1"
             print("PASS two processes, 200 logins / 200 registrations / 200 passes, 1 account, 3 cities,"
                   " 1 person, rotated key isolation and cross-process logout")
-    finally:
-        other.stop()
 
 
 if __name__ == "__main__":

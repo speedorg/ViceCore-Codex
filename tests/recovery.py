@@ -1,13 +1,12 @@
 """Black-box recovery and a city process using keys and responses from HTTP."""
 import json
 import subprocess
-from cluster import API, ROOT, body, cluster, fresh, key, run
+from cluster import API, GATE, body, cluster, fresh, key, run
 
 
 def join(c, city, ticket, secret, blocked=None, renew=False):
     keys = c.call("keys", get=True)
-    gate = ROOT / "tests/Gate/bin/Debug/net10.0/Gate.dll"
-    with subprocess.Popen(["dotnet", gate, "verify"], text=True, stdin=subprocess.PIPE,
+    with subprocess.Popen(["dotnet", GATE, "verify"], text=True, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as proc:
         message = dict(city=city["city"], cityKey=city["cityKey"], person=ticket["person"],
                        passKey=keys["pass"], newsKey=keys["news"], player=secret)

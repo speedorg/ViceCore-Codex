@@ -25,7 +25,7 @@ def exercise(c, seconds, rounds):
     with ThreadPoolExecutor(16) as pool:
         while completed < rounds or monotonic() - start < seconds:
             users = [1000 + n % 8 for n in range(32)]
-            for user, account in zip(users, pool.map(cycle, users)):
+            for user, account in zip(users, pool.map(cycle, users), strict=True):
                 assert identities.setdefault(user, account) == account
             completed += 1
     elapsed = monotonic() - start

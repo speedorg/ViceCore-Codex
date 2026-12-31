@@ -34,4 +34,4 @@ if __name__ == "__main__":
     try:
         backup(parser.parse_args().archive)
     except (OSError, subprocess.CalledProcessError) as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from error

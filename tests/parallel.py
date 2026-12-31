@@ -1,10 +1,9 @@
 """Observe actual lock waits rather than inferring overlap from request timings."""
-import copy
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from cluster import body, cluster, fresh, key, port
+from cluster import body, cluster, fresh, key
 from crash import held, waiting
 from recovery import ban, issue, join
 from rules import set_time
@@ -130,12 +129,6 @@ if __name__ == "__main__":
         server = test.city(owner["token"], "North")
         heartbeats(test, workers, owner, server)
         renewals(test, workers, user, server)
-        peer = copy.copy(test)
-        peer.env = dict(test.env, VICE_PORT=str(port()), VICE_STAFF_PORT=str(port()))
-        peer.service = None
-        try:
-            peer.start()
+        with test.peer() as peer:
             ordered_writes(test, peer, workers, user, server)
-        finally:
-            peer.stop()
         expiry(test, workers, server)

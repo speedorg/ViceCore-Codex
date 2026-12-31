@@ -4,7 +4,7 @@
 
 ## Local trial
 
-From a Linux user account with the .NET 10 SDK, PostgreSQL server and client binaries on PATH, Python 3, OpenSSL and Bash, run the following.
+From a Linux user account with the .NET 10 SDK, PostgreSQL server and client binaries on PATH, Python 3.10+, OpenSSL and Bash, run the following.
 
 ```sh
 bash tests/run.sh
