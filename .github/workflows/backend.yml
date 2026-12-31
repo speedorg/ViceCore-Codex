@@ -66,4 +66,8 @@ jobs:
         run: python3 -Bu tests/soak.py --seconds "$((MINUTES * 60))"
       - name: Optional recovery model and mutation testing
         if: github.event_name == 'workflow_dispatch' && inputs.deep_checks
-        run: python3 -Bu tools/deep-checks.py
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          python3 -Bu tools/deep-checks.py
