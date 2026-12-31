@@ -13,24 +13,27 @@ The image test starts the API read-only with all capabilities dropped, shares a 
 
 The [workflow](../.github/workflows/backend.yml) runs one standard Linux VM per pull request revision and merge group. It cancels superseded PR runs, keeps separate merge groups independent, and tests the event commit, including the combined result in the queue. There is no redundant push or scheduled job. Use **Run workflow** for a manual endurance run. Review CI changes before accepting contributions. Keep untrusted PRs off personal computers and persistent self-hosted runners.
 
-## Protecting main
+## Verifying the merge queue
 
-The [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue) and the required check are separate repository rules. A queue with no required checks can merge before tests finish. Confirm the following in **Settings → Rules → Rulesets**.
+[Queue merges to main](https://github.com/speedorg/ViceCore-Codex/rules/30748304) requires a pull request, the merge queue and `backend-verify` from GitHub Actions (app 15368). The queue allows 60 minutes for the check. The job itself times out after 25 minutes.
 
-- Require a pull request and a merge queue for `main`. Allow more than 25 minutes for checks. With a queue, GitHub tests the combined result without requiring each branch to be updated first.
-- Under **Require status checks to pass**, add **backend-verify** from **GitHub Actions**. Save the rule. The check appears after its first run. Keep the same job name for pull requests and merge groups.
-
-For a repository with an existing queue, an administrator may instead apply the [additive status rule](../.github/rulesets/backend-verify.json) once. It pins the check to GitHub Actions (app 15368), leaves the queue intact and has no bypass actors. Committing the JSON alone does not activate it.
-
-```sh
-gh api --method POST repos/speedorg/ViceCore-Codex/rulesets --input .github/rulesets/backend-verify.json
-```
-
-Check the effective rules. Look for `pull_request`, `merge_queue` and `required_status_checks` with the exact check and app above. Then inspect a fresh queue run. Its summary identifies the commit and file tree tested by the runner.
+First verify the effective rules, then inspect recent queue runs.
 
 ```sh
 gh api repos/speedorg/ViceCore-Codex/rules/branches/main
 gh run list --repo speedorg/ViceCore-Codex --event merge_group --limit 5
+```
+
+A green pull request is the first check. After enqueueing, look for a second run on the temporary `gh-readonly-queue/main/` branch. Its summary shows the candidate commit and tree. A failed required check removes the entry from the queue. For a successful merge, compare the tree in the summary with the tree of the resulting merge commit.
+
+## Restoring a missing rule
+
+Under **Settings → Rules → Rulesets**, require a pull request and a [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue) for `main`. Under **Require status checks to pass**, select **backend-verify** from **GitHub Actions** and save. Keep the job name identical for pull requests and merge groups.
+
+If the queue exists but the required check is missing, an administrator can alternatively apply the [standalone status rule](../.github/rulesets/backend-verify.json) once. Skip this command when the check is already required. It creates a new ruleset.
+
+```sh
+gh api --method POST repos/speedorg/ViceCore-Codex/rulesets --input .github/rulesets/backend-verify.json
 ```
 
 Use standard GitHub-hosted Ubuntu runners on this public repository. Check [billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) before changing visibility or runner size. No job publishes an image or deploys a service.
