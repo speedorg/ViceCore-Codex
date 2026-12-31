@@ -97,8 +97,13 @@ static class Program
             Task.FromResult<object>(new { keyset = keys.Document ?? throw new Fault("not-found", 404) })));
         app.MapGet("/", (HttpContext h, Store s) => s.Read(h, db => Task.FromResult<object>(new
         {
-            service = "ViceCore API", mode = "stand-in", epoch = db.Epoch, time = db.Now,
-            health = "/v1/well", servers = "/v1/servers", publicKeys = "/v1/keys"
+            service = "ViceCore API",
+            mode = "stand-in",
+            epoch = db.Epoch,
+            time = db.Now,
+            health = "/v1/well",
+            servers = "/v1/servers",
+            publicKeys = "/v1/keys"
         })));
         app.MapGet("/v1/well", (HttpContext h, Store s) =>
             s.Read(h, db => Task.FromResult<object>(new { epoch = db.Epoch, time = db.Now })));

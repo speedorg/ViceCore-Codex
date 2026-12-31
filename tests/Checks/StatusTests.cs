@@ -51,8 +51,16 @@ public sealed class StatusTests : IDisposable
         Assert.Throws<FormatException>(() => Read(Signed.Sign(signer, "news", draft)));
         var other = StatusFile.Issue(signer, draft with { Issuer = "other" }, Now);
         Assert.Equal("foreign-issuer", Assert.Throws<FormatException>(() => Read(other)).Message);
-        var incomplete = new { draft.Issuer, draft.Serial, draft.Issued, draft.Expires,
-            draft.MinBuild, draft.Message, draft.Blocked };
+        var incomplete = new
+        {
+            draft.Issuer,
+            draft.Serial,
+            draft.Issued,
+            draft.Expires,
+            draft.MinBuild,
+            draft.Message,
+            draft.Blocked
+        };
         Assert.Throws<FormatException>(() => Read(Signed.Sign(signer, "status", incomplete)));
     }
 

@@ -4,6 +4,9 @@ static class Accounts
 {
     public sealed record TestLogin(string SteamId);
     public sealed record Renewal(string RefreshToken);
+    sealed record Session(Guid Account, string Token, long Expires, string RefreshToken,
+        long RefreshExpires, Guid? Deletion, long? Due);
+
     const long AccessLifetime = 15 * 60;
     const long SessionLifetime = 30 * 86400;
 
@@ -50,8 +53,7 @@ static class Accounts
             values($1,$2,$3,$4,$5)
             """, Tokens.Hash(token), account, expires, Tokens.Hash(refreshToken), refreshExpires);
         db.SessionChange = true;
-        return new { account, token, expires, refreshToken, refreshExpires,
-            deletion = existing?.Deletion, due = existing?.Due };
+        return new Session(account, token, expires, refreshToken, refreshExpires, existing?.Deletion, existing?.Due);
     }
 
     static async Task<object> Refresh(Db db, string previous)
@@ -63,13 +65,9 @@ static class Accounts
             from accounts a where s.refresh_hash=$1 and s.refresh_expires>$5 and s.account=a.id
               and not exists(select from blocked where account=a.id)
             returning a.id,s.expires,s.refresh_expires,a.deletion,a.due
-            """, r => new
-            {
-                account = r.GetGuid(0), token, expires = r.GetInt64(1), refreshToken,
-                refreshExpires = r.GetInt64(2),
-                deletion = r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3),
-                due = r.IsDBNull(4) ? (long?)null : r.GetInt64(4)
-            }, Tokens.Hash(previous), Tokens.Hash(token), Tokens.Hash(refreshToken),
+            """, r => new Session(r.GetGuid(0), token, r.GetInt64(1), refreshToken, r.GetInt64(2),
+                r.IsDBNull(3) ? null : r.GetGuid(3), r.IsDBNull(4) ? null : r.GetInt64(4)),
+                Tokens.Hash(previous), Tokens.Hash(token), Tokens.Hash(refreshToken),
                 db.Now + AccessLifetime, db.Now)).SingleOrDefault();
         if (session == null) throw new Fault("session-over", 401);
         db.SessionChange = true;

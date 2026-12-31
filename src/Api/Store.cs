@@ -17,7 +17,9 @@ sealed class Store(string primary, string journal, Secrets keys) : IDisposable
     readonly NpgsqlDataSource game = NpgsqlDataSource.Create(primary);
     readonly NpgsqlDataSource journalDb = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(journal)
     {
-        Multiplexing = false, NoResetOnClose = false, Enlist = false
+        Multiplexing = false,
+        NoResetOnClose = false,
+        Enlist = false
     }.ConnectionString);
 
     public void Dispose()
