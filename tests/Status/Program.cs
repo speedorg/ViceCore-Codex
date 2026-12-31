@@ -13,8 +13,8 @@ Bulletin Read(string text, long serial = 9, long time = now) =>
 var b = Read(token);
 if (!b.RequiresUpdate(122) || b.RequiresUpdate(123) || b.RequiresUpdate(124) ||
     !b.Maintenance || !b.Blocks(city) || b.Blocks(Guid.NewGuid()) ||
-    b.Message != draft.Message || b.Serial != 10)
-    throw new Exception("Unexpected policy");
+    b.Message != draft.Message || b.Serial != 11)
+    throw new Exception("INTENTIONAL negative control: expected a different status serial");
 
 static void Reject(string test, Action check)
 {
