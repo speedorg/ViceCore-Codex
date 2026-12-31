@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Vice;
@@ -26,14 +27,14 @@ try
             when argsLeft.Length <= 1:
             key.ImportFromPem(File.ReadAllText(pin));
             if (new FileInfo(input).Length > 128 * 1024) throw new FormatException();
-            var b = StatusFile.Read(key, issuer, long.Parse(serial), File.ReadAllText(input), now);
+            var b = StatusFile.Read(key, issuer, long.Parse(serial, CultureInfo.InvariantCulture), File.ReadAllText(input), now);
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 b.Serial,
                 b.Expires,
                 b.Message,
                 b.Maintenance,
-                update = b.RequiresUpdate(int.Parse(build)),
+                update = b.RequiresUpdate(int.Parse(build, CultureInfo.InvariantCulture)),
                 blocked = argsLeft.Length == 1 && b.Blocks(Guid.Parse(argsLeft[0]))
             }, json));
             break;

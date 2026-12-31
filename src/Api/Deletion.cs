@@ -1,8 +1,8 @@
 static class Deletion
 {
-    public record Wish(Guid RequestId);
-    public record Stay(Guid RequestId, Guid Deletion);
-    public record StaffCommand(Guid RequestId, Guid Target, string Actor, Guid? Deletion = null);
+    public sealed record Wish(Guid RequestId);
+    public sealed record Stay(Guid RequestId, Guid Deletion);
+    public sealed record StaffCommand(Guid RequestId, Guid Target, string Actor, Guid? Deletion = null);
 
     public static void Map(WebApplication app)
     {
@@ -36,7 +36,7 @@ static class Deletion
             deletion = Guid.NewGuid();
             await db.Exec("update accounts set deletion=$2,due=$3 where id=$1",
                 account, deletion, db.Now + 7 * 86400);
-            await Bans.Notify(db, account, "locked", deletion: deletion);
+            await Passes.Notify(db, account, "locked", deletion: deletion);
         }
         var due = await db.Scalar<long>("select due from accounts where id=$1", account);
         await db.Remember(requestId, input, deletion, due);
@@ -45,7 +45,6 @@ static class Deletion
 
     static async Task<object> Cancel(Db db, Guid account, Stay body, string? staff)
     {
-        if (staff != null) Bans.CheckCode(staff);
         var input = new { action = "stay", account, body, staff };
         if (await db.Repeat(body.RequestId, input) is Guid previous)
             return new { cancelled = previous, repeated = true };
@@ -53,14 +52,13 @@ static class Deletion
             update accounts set deletion=null,due=null where id=$1 and deletion=$2 and due>$3
             """, account, body.Deletion, db.Now) != 1)
             throw new Fault("no-such-deletion", 409);
-        await Bans.Notify(db, account, "deletion-cancelled", deletion: body.Deletion);
+        await Passes.Notify(db, account, "deletion-cancelled", deletion: body.Deletion);
         await db.Remember(body.RequestId, input, body.Deletion);
         return new { cancelled = body.Deletion, repeated = false };
     }
 
     static async Task<object> DeleteNow(Db db, StaffCommand body)
     {
-        Bans.CheckCode(body.Actor);
         var input = new { action = "erase", body };
         if (await db.Repeat(body.RequestId, input) is Guid previous)
             return new { removed = previous, repeated = true };
@@ -77,7 +75,7 @@ static class Deletion
             insert into retained select id,fingerprint,$2 from accounts where id=$1
             """, account, db.Now + 30 * 86400) == 0)
             throw new Fault("no-such-account", 404);
-        await Bans.Notify(db, account, "gone", deletion: deletion);
+        await Passes.Notify(db, account, "gone", deletion: deletion);
         await db.Exec("delete from heartbeats where city in (select id from cities where owner=$1)", account);
         await db.Exec("update cities set owner=null,closed=true,secret='' where owner=$1", account);
         await db.Exec("delete from player_keys where account=$1", account);
@@ -103,8 +101,11 @@ static class Deletion
     }
 }
 
-sealed class Cleanup(Store store, ILogger<Cleanup> log) : BackgroundService
+sealed partial class Cleanup(Store store, ILogger<Cleanup> log) : BackgroundService
 {
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cleanup deferred: {Type}")]
+    partial void Deferred(string type);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
@@ -118,7 +119,7 @@ sealed class Cleanup(Store store, ILogger<Cleanup> log) : BackgroundService
                     return await db.Exec("delete from bans where until_at<=$1 or lifted_by is not null", db.Now);
                 }, stoppingToken);
             }
-            catch (Exception e) { log.LogWarning("Cleanup deferred: {Type}", e.GetType().Name); }
+            catch (Exception e) { Deferred(e.GetType().Name); }
         }
     }
 }

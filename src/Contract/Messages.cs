@@ -1,7 +1,10 @@
 namespace Vice;
 
 public sealed record Pass(Guid City, Guid Person, string PlayerKey, string CityKey,
-    long Epoch, long Issued, long Expires);
+    long Epoch, long Issued, long Expires)
+{
+    public const int LifetimeSeconds = 72 * 3600;
+}
 
 public sealed record News(Guid City, long Epoch, long After, long Next, string Ask, long Time, Notice[] Items);
 

@@ -11,18 +11,18 @@ static ECDsa Key() => ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
 static void Check(bool result)
 {
-    if (!result) throw new Exception("unexpected result");
+    if (!result) throw new InvalidOperationException("unexpected result");
 }
 
 static void Reject(Action attempt)
 {
     try { attempt(); }
     catch (FormatException) { return; }
-    throw new Exception("invalid input accepted");
+    throw new InvalidOperationException("invalid input accepted");
 }
 
 var sample = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
-Check(CityNumber.Bits(sample).ToString("x32") == "00112233445566778899aabbccddeeff");
+Check(CityNumber.Bits(sample).ToString("x32", System.Globalization.CultureInfo.InvariantCulture) == "00112233445566778899aabbccddeeff");
 Check(CityNumber.Id(CityNumber.Bits(sample)) == sample);
 
 using var authority = Key();
@@ -179,7 +179,7 @@ Reject(() => gate.Admit(duringWrite, ending, CityGate.Prove(player, duringWrite.
 Check(gate.Snapshot().Time == now + 13);
 Console.WriteLine("PASS signed clock correction, delayed answers, persistence time and trusted restart floor");
 
-record Payload(int Id);
+sealed record Payload(int Id);
 
 sealed class FakeClock : TimeProvider
 {

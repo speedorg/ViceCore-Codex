@@ -14,13 +14,13 @@ var b = Read(token);
 if (!b.RequiresUpdate(122) || b.RequiresUpdate(123) || b.RequiresUpdate(124) ||
     !b.Maintenance || !b.Blocks(city) || b.Blocks(Guid.NewGuid()) ||
     b.Message != draft.Message || b.Serial != 10)
-    throw new Exception("Unexpected policy");
+    throw new InvalidOperationException("Unexpected policy");
 
 static void Reject(string test, Action check)
 {
     try { check(); }
     catch (FormatException) { return; }
-    throw new Exception("Accepted " + test);
+    throw new InvalidOperationException("Accepted " + test);
 }
 
 var i = token.LastIndexOf('.') + 1;

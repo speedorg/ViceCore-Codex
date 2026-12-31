@@ -1,4 +1,4 @@
-"""SIGKILL the initializer and real Kestrel during PostgreSQL lock waits."""
+"""SIGKILL maintenance commands and Kestrel during PostgreSQL lock waits."""
 import concurrent.futures
 import contextlib
 import http.client
@@ -6,7 +6,7 @@ import subprocess
 import time
 import urllib.error
 from cluster import API, body, cluster, fresh, key
-from recovery import issue, join
+from recovery import issue, join, refused
 
 
 @contextlib.contextmanager
@@ -103,16 +103,22 @@ def crash(c, committed):
           "no early HTTP success, retry twice -> 1 ban, 2 notices, 1 journal entry")
 
 
-def interrupted_init(c):
-    with held(c, "recovery", "journal"):
-        with subprocess.Popen(["dotnet", API, "init"], env=c.env) as proc:
+@contextlib.contextmanager
+def kill_cli(c, command, db, table, query):
+    with held(c, db, table):
+        with subprocess.Popen(["dotnet", API, command], env=c.env) as proc:
             try:
-                pid = waiting(c, "recovery", "insert into journal")
-                assert c.sql("select seq,sent from head") == "1|f"
+                pid = waiting(c, db, query)
+                yield
             finally:
                 proc.kill()
                 assert proc.wait(5) == -9
             c.sql(f"select pg_cancel_backend({pid})")
+
+
+def interrupted_init(c):
+    with kill_cli(c, "init", "recovery", "journal", "insert into journal"):
+        assert c.sql("select seq,sent from head") == "1|f"
     assert c.sql("select count(*) from journal", "recovery") == "0"
     c.cli("check")
     c.cli("check")
@@ -121,6 +127,22 @@ def interrupted_init(c):
     c.start()
     c.login(345)
     print("PASS SIGKILL during init, check twice confirms exactly one genesis, login works")
+
+
+def interrupted_restore(c):
+    old = c.login(801)
+    c.stop()
+    with kill_cli(c, "restore", "game", "sessions", "truncate sessions"):
+        assert c.sql("select max(epoch) from journal", "recovery") == "2"
+        assert c.sql("select epoch from head") == "1"
+    refused(c, "check")
+    assert c.sql("select epoch from head") == "1"
+    c.cli("restore")
+    assert c.start()["epoch"] == 3
+    assert c.call("me", old["token"], 401)["error"] == "session-over"
+    assert c.call("refresh", refreshToken=old["refreshToken"], expect=401)["error"] == "session-over"
+    assert c.login(801)["account"] == old["account"]
+    print("PASS SIGKILL after durable restore epoch, startup refuses split state, retry skips epoch and ends sessions")
 
 
 def lost_connection(c):
@@ -148,6 +170,7 @@ if __name__ == "__main__":
     with cluster(initialize=False) as test:
         interrupted_init(test)
         lost_connection(test)
+        interrupted_restore(test)
     for post in (False, True):
         with cluster() as test:
             crash(test, post)

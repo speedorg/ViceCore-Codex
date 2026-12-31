@@ -1,7 +1,9 @@
+using System.Globalization;
+
 static class Accounts
 {
-    public record TestLogin(string SteamId);
-    public record Renewal(string RefreshToken);
+    public sealed record TestLogin(string SteamId);
+    public sealed record Renewal(string RefreshToken);
     const long AccessLifetime = 15 * 60;
     const long SessionLifetime = 30 * 86400;
 
@@ -21,7 +23,8 @@ static class Accounts
 
     internal static async Task<object> Login(Db db, string steamId)
     {
-        if (!ulong.TryParse(steamId, out var number) || number == 0 || number.ToString() != steamId)
+        if (!ulong.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
+            number == 0 || number.ToString(CultureInfo.InvariantCulture) != steamId)
             throw new Fault("ticket-bad");
         var fp = db.Fingerprint(steamId);
         var ban = (await db.Rows("select id,until_at from active_bans where fingerprint=$1",

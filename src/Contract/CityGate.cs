@@ -195,7 +195,7 @@ public sealed class CityGate
         var pass = Signed.Read<Pass>(passKey, "pass", token);
         if (pass.City != state.City || pass.CityKey != cityKey) throw new FormatException("pass-other-server");
         if (pass.Epoch < state.Epoch) throw new FormatException("pass-renew");
-        if (pass.Person == Guid.Empty || pass.Issued <= 0 || pass.Expires - pass.Issued != 72 * 3600)
+        if (pass.Person == Guid.Empty || pass.Issued <= 0 || pass.Expires - pass.Issued != Pass.LifetimeSeconds)
             throw new FormatException("pass-bad");
         if (pass.Issued > Now) throw new FormatException("pass-early");
         if (pass.Expires <= Now) throw new FormatException("pass-old");

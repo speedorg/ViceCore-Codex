@@ -19,7 +19,7 @@ static class StaffDirectory
         foreach (var file in files)
         {
             var actor = Path.GetFileName(file);
-            Bans.CheckCode(actor);
+            HttpPolicy.CheckCode(actor);
             var digest = Convert.FromHexString(File.ReadAllText(file).Trim());
             if (digest.Length != 32 || people.Values.Any(d => d.SequenceEqual(digest)))
                 throw new InvalidOperationException("Invalid or duplicate staff credential");
@@ -43,6 +43,7 @@ static class StaffDirectory
     {
         if (h.Items[typeof(StaffDirectory)] is not string identity || identity != "" && identity != actor)
             throw new Fault("forbidden", 403);
+        HttpPolicy.CheckCode(actor);
         return h;
     }
 }

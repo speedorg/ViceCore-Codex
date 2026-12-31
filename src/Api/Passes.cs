@@ -2,7 +2,7 @@ using Vice;
 
 static class Passes
 {
-    public record Visit(Guid City, string PlayerKey);
+    public sealed record Visit(Guid City, string PlayerKey);
 
     public static void Map(WebApplication app)
     {
@@ -40,15 +40,23 @@ static class Passes
                 """, body.PlayerKey, account, body.City);
         }
 
-        var ticket = new Pass(body.City, person, body.PlayerKey, cityKey, db.Epoch, db.Now, db.Now + 72 * 3600);
+        var ticket = new Pass(body.City, person, body.PlayerKey, cityKey, db.Epoch, db.Now, db.Now + Pass.LifetimeSeconds);
         return new { pass = db.Sign("pass", ticket), cityKey, person };
     }
+
+    public static Task Notify(Db db, Guid account, string kind, long? until = null, Guid? deletion = null) =>
+        db.Exec("""
+            insert into news(cursor,city,person,kind,until_at,deletion)
+            select (select coalesce(max(cursor),0) from news) + row_number() over (order by city),
+                city,person,$2,$3,substr(encode(sha256(uuid_send(person) || uuid_send($4::uuid)),'hex'),1,32)::uuid
+            from members where account=$1
+            """, account, kind, until, deletion);
 
     static async Task<object> Page(Db db, Guid city, long after, string ask)
     {
         await Communities.Authenticate(db, city);
-        if (after < 0 || ask.Length is < 1 or > 128 || ask.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_'))
-            throw new Fault("bad-request");
+        HttpPolicy.CheckCode(ask, 128);
+        if (after < 0) throw new Fault("bad-request");
         if (after != 0 && !await db.Scalar<bool>("select exists(select from news where city=$1 and cursor=$2)", city, after))
             throw new Fault("orders-missing");
 

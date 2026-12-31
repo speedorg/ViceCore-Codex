@@ -1,4 +1,5 @@
 **
+!Directory.Build.props
 !src/Api/*.cs
 !src/Api/Api.csproj
 !src/Contract/*.cs

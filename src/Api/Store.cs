@@ -1,6 +1,6 @@
 using Npgsql;
 
-sealed class Store(string primary, string journal, Secrets keys)
+sealed class Store(string primary, string journal, Secrets keys) : IDisposable
 {
     readonly Recovery history = new(keys);
     readonly Admission shared = new(8);
@@ -14,10 +14,19 @@ sealed class Store(string primary, string journal, Secrets keys)
         retriedAsWriter = Interlocked.Read(ref retries)
     };
 
-    readonly string journalConnection = new NpgsqlConnectionStringBuilder(journal)
+    readonly NpgsqlDataSource game = NpgsqlDataSource.Create(primary);
+    readonly NpgsqlDataSource journalDb = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(journal)
     {
         Multiplexing = false, NoResetOnClose = false, Enlist = false
-    }.ConnectionString;
+    }.ConnectionString);
+
+    public void Dispose()
+    {
+        game.Dispose();
+        journalDb.Dispose();
+        shared.Dispose();
+        writer.Dispose();
+    }
 
     public Task<object> CommitLogins(Func<Db, Task<object>> action) => Execute("login", action);
 
@@ -51,13 +60,11 @@ sealed class Store(string primary, string journal, Secrets keys)
 
     async Task<object?> TryShared(string bearer, Func<Db, bool, Task<object?>> action, bool heartbeat)
     {
-        await using var db = new NpgsqlConnection(primary);
-        await using var journalDb = new NpgsqlConnection(journalConnection);
-        await db.OpenAsync();
-        await journalDb.OpenAsync();
+        await using var db = await game.OpenConnectionAsync();
+        await using var log = await journalDb.OpenConnectionAsync();
         var main = new Sql(db);
-        var sink = new Sql(journalDb);
-        await using var journalTx = await journalDb.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        var sink = new Sql(log);
+        await using var journalTx = await log.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         await sink.Exec("set transaction read only; select pg_advisory_xact_lock_shared(482107)");
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         await main.Exec(heartbeat
@@ -87,36 +94,39 @@ sealed class Store(string primary, string journal, Secrets keys)
     async Task<object> Execute(string mode, Func<Db, Task<object>>? action = null,
         string bearer = "", CancellationToken waiting = default)
     {
-        // Only cancel queued work. A disconnected caller must not interrupt journal confirmation.
+        // Cancellation stops at the first database command. A disconnected caller must not interrupt journal confirmation.
         await writer.Enter(waiting);
         try
         {
-            await using var db = new NpgsqlConnection(primary);
-            await using var journalDb = new NpgsqlConnection(journalConnection);
-            await db.OpenAsync();
-            await journalDb.OpenAsync();
-            var sink = new Sql(journalDb);
+            await using var db = await game.OpenConnectionAsync(waiting);
+            await using var log = await journalDb.OpenConnectionAsync(waiting);
+            var sink = new Sql(log);
+            bool completed = false;
             try
             {
                 await sink.Exec("set synchronous_commit=on; select pg_advisory_lock(482107)");
-                return await Commit(db, sink, mode, action, bearer);
+                var result = await Commit(db, sink, mode, action, bearer);
+                completed = true;
+                return result;
             }
-            finally
-            {
-                // Returning a connection to a pool does not immediately release session locks.
-                try
-                {
-                    if (!await sink.Scalar<bool>("select pg_advisory_unlock(482107)"))
-                        throw new InvalidOperationException("Lost journal lock");
-                }
-                catch
-                {
-                    NpgsqlConnection.ClearPool(journalDb);
-                    throw;
-                }
-            }
+            finally { await Unlock(sink, completed); }
         }
         finally { writer.Release(); }
+    }
+
+    async Task Unlock(Sql sink, bool completed)
+    {
+        try
+        {
+            if (!await sink.Scalar<bool>("select pg_advisory_unlock(482107)"))
+                throw new InvalidOperationException("Lost journal lock");
+        }
+        catch
+        {
+            // Discard the pooled session. Preserve any original commit or connection failure.
+            journalDb.Clear();
+            if (completed) throw;
+        }
     }
 
     async Task<object> Commit(NpgsqlConnection connection, Sql sink, string mode,

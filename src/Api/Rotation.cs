@@ -22,7 +22,8 @@ static class Rotation
             throw new InvalidOperationException("Wrong offline root");
 
         if (Directory.Exists(output) || Path.GetFullPath(output).StartsWith(
-            Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar))
+            Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("Use a new sibling directory");
         var stage = output + ".partial-" + Guid.NewGuid().ToString("N");
         Secrets.Generate(stage);

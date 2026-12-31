@@ -1,5 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
+COPY Directory.Build.props ./
 COPY src/Api/Api.csproj src/Api/
 COPY src/Contract/Contract.csproj src/Contract/
 RUN --mount=type=secret,id=ca \
