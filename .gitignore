@@ -1,0 +1,6 @@
+bin/
+obj/
+*.pem
+*.bundle
+.env
+__pycache__/

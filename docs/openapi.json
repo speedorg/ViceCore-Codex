@@ -1,0 +1,273 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title":"ViceCore stand-in API","version":"1.0.0","description":"Private development only. Times are Unix seconds. Reuse requestId only for an exact retry. Named staff credentials require the matching actor."},
+  "servers": [{"url":"http://127.0.0.1:5100","description":"Player and city listener. Override with VICE_PORT."}],
+  "paths": {
+    "/": {"get": {
+      "operationId": "service",
+      "summary": "Describe this instance.",
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Service"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/well": {"get": {
+      "operationId": "health",
+      "summary": "Check both databases and report epoch and time.",
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Health"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/keys": {"get": {
+      "operationId": "keys",
+      "summary": "Get current public signing keys for development.",
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Keys"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/keyset": {"get": {
+      "operationId": "keyset",
+      "summary": "Get the signed keyset. Unconfigured instances return 404.",
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Keyset"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/token": {"post": {
+      "operationId": "login",
+      "summary": "Start a stand-in session. Anyone can claim a test ID.",
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Login"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Session"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/refresh": {"post": {
+      "operationId": "refresh",
+      "summary": "Replace a session token pair with a single-use refresh token.",
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Refresh"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Session"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/me": {"post": {
+      "operationId": "account",
+      "summary": "Read the account ID.",
+      "security": [{"player":[]}],
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Account"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/logout": {"post": {
+      "operationId": "logout",
+      "summary": "End this session.",
+      "security": [{"player":[]}],
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Logout"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/logout-all": {"post": {
+      "operationId": "logoutAll",
+      "summary": "End every session for this account.",
+      "security": [{"player":[]}],
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Logout"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/me/delete": {"post": {
+      "operationId": "requestDeletion",
+      "summary": "Lock the account and schedule removal after seven days.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Request"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Wish"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/me/stay": {"post": {
+      "operationId": "stay",
+      "summary": "Cancel the matching deletion request.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Stay"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Cancelled"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/communities/register": {"post": {
+      "operationId": "register",
+      "summary": "Create a community. The server secret is returned once.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Register"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Community"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/communities/new-key": {"post": {
+      "operationId": "rotate",
+      "summary": "Replace the city key and server secret.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Rotate"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Community"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/communities/close": {"post": {
+      "operationId": "close",
+      "summary": "Close an owned community.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Close"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Community"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/alive": {"post": {
+      "operationId": "heartbeat",
+      "summary": "Update presence and get the next interval in seconds.",
+      "security": [{"server":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Heartbeat"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HeartbeatReply"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/servers": {"get": {
+      "operationId": "servers",
+      "summary": "Fetch the signed active directory.",
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Servers"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/pass": {"post": {
+      "operationId": "pass",
+      "summary": "Issue a 72-hour pass using a city-specific player key.",
+      "security": [{"player":[]}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Visit"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pass"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/news": {"get": {
+      "operationId": "news",
+      "summary": "Fetch a signed page of up to 500 events.",
+      "security": [{"server":[]}],
+      "parameters": [
+        {"name":"city","in":"query","required":true,"schema":{"type":"string","format":"uuid"}},
+        {"name":"after","in":"query","required":true,"schema":{"type":"integer","format":"int64","minimum":0,"description":"Start at 0, then use the last verified cursor."}},
+        {"name":"ask","in":"query","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$","description":"Fresh nonce."}}
+      ],
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/News"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/staff/ban": {"post": {
+      "operationId": "ban",
+      "summary": "Ban a player. Omit until for a permanent ban.",
+      "security": [{"staff":[]}],
+      "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Ban"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/BanReply"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/staff/unban": {"post": {
+      "operationId": "unban",
+      "summary": "Lift only the specified ban.",
+      "security": [{"staff":[]}],
+      "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Lift"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/BanReply"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/staff/stay": {"post": {
+      "operationId": "staffStay",
+      "summary": "Cancel a matching deletion request for a player.",
+      "security": [{"staff":[]}],
+      "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/StaffStay"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Cancelled"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/staff/delete": {"post": {
+      "operationId": "erase",
+      "summary": "Immediately remove an account and close its communities.",
+      "security": [{"staff":[]}],
+      "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Erase"}}}},
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Removed"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }},
+    "/v1/staff/metrics": {"get": {
+      "operationId": "metrics",
+      "summary": "Read process counters and database queue pressure.",
+      "security": [{"staff":[]}],
+      "servers": [{"url":"http://127.0.0.1:5101","description":"Staff listener. Override with VICE_STAFF_PORT."}],
+      "responses": {"200":{"description":"Success.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Metrics"}}}},"default":{"$ref":"#/components/responses/Failure"}}
+    }}
+  },
+  "components": {
+    "securitySchemes": {
+      "player": {"type":"http","scheme":"bearer","description":"Access token from login or refresh."},
+      "server": {"type":"http","scheme":"bearer","description":"City secret from registration or key rotation."},
+      "staff": {"type":"http","scheme":"bearer","description":"Staff credential on the separate loopback listener."}
+    },
+    "responses": {"Failure":{"description":"Invalid input, denied access, conflict, rate limit or outage.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}},"headers":{"Retry-After":{"description":"Seconds before retry for 429 or 503.","schema":{"type":"integer","minimum":1}}}}},
+    "schemas": {
+      "PublicKey": {"type":"string","contentEncoding":"base64","description":"P-256 DER SubjectPublicKeyInfo.","minLength":124,"maxLength":124},
+      "Error": {"type":"object","required":["error"],"properties":{"error":{"type":"string"},"detail":{}}},
+      "Service": {
+        "type": "object",
+        "required": ["service","mode","epoch","time","health","servers","publicKeys"],
+        "properties": {"service":{"type":"string"},"mode":{"type":"string"},"epoch":{"type":"integer","format":"int64"},"time":{"type":"integer","format":"int64"},"health":{"type":"string"},"servers":{"type":"string"},"publicKeys":{"type":"string"}}
+      },
+      "Health": {"type":"object","required":["epoch","time"],"properties":{"epoch":{"type":"integer","format":"int64"},"time":{"type":"integer","format":"int64"}}},
+      "Keys": {
+        "type": "object",
+        "required": ["pass","news","servers"],
+        "properties": {"pass":{"$ref":"#/components/schemas/PublicKey"},"news":{"$ref":"#/components/schemas/PublicKey"},"servers":{"$ref":"#/components/schemas/PublicKey"}}
+      },
+      "Keyset": {"type":"object","required":["keyset"],"properties":{"keyset":{"type":"string","description":"Compact JWS, ES256."}}},
+      "Login": {
+        "type": "object",
+        "required": ["steamId"],
+        "properties": {"steamId":{"type":"string","pattern":"^[1-9][0-9]{0,19}$","description":"Unsigned 64-bit decimal ID for local tests only."}}
+      },
+      "Refresh": {"type":"object","required":["refreshToken"],"properties":{"refreshToken":{"type":"string"}}},
+      "Session": {
+        "type": "object",
+        "required": ["account","token","expires","refreshToken","refreshExpires","deletion","due"],
+        "properties": {"account":{"type":"string","format":"uuid"},"token":{"type":"string"},"expires":{"type":"integer","format":"int64"},"refreshToken":{"type":"string"},"refreshExpires":{"type":"integer","format":"int64"},"deletion":{"type":["string","null"],"format":"uuid"},"due":{"type":["integer","null"],"format":"int64"}}
+      },
+      "Account": {"type":"object","required":["account"],"properties":{"account":{"type":"string","format":"uuid"}}},
+      "Logout": {"type":"object","required":["ended"],"properties":{"ended":{"type":"boolean"}}},
+      "Request": {"type":"object","required":["requestId"],"properties":{"requestId":{"type":"string","format":"uuid"}}},
+      "Stay": {"type":"object","required":["requestId","deletion"],"properties":{"requestId":{"type":"string","format":"uuid"},"deletion":{"type":"string","format":"uuid"}}},
+      "Wish": {
+        "type": "object",
+        "required": ["deletion","due","repeated"],
+        "properties": {"deletion":{"type":"string","format":"uuid"},"due":{"type":"integer","format":"int64"},"repeated":{"type":"boolean"}}
+      },
+      "Cancelled": {"type":"object","required":["cancelled","repeated"],"properties":{"cancelled":{"type":"string","format":"uuid"},"repeated":{"type":"boolean"}}},
+      "Register": {
+        "type": "object",
+        "required": ["requestId","name","cityKey"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"name":{"type":"string","minLength":1,"maxLength":40},"cityKey":{"$ref":"#/components/schemas/PublicKey"}}
+      },
+      "Rotate": {
+        "type": "object",
+        "required": ["requestId","city","cityKey"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"city":{"type":"string","format":"uuid"},"cityKey":{"$ref":"#/components/schemas/PublicKey"}}
+      },
+      "Close": {"type":"object","required":["requestId","city"],"properties":{"requestId":{"type":"string","format":"uuid"},"city":{"type":"string","format":"uuid"}}},
+      "Community": {
+        "type": "object",
+        "required": ["city","secret","repeated"],
+        "properties": {"city":{"type":"string","format":"uuid"},"secret":{"type":["string","null"]},"repeated":{"type":"boolean"}}
+      },
+      "Heartbeat": {
+        "type": "object",
+        "required": ["city","port"],
+        "properties": {"city":{"type":"string","format":"uuid"},"port":{"type":"integer","minimum":1,"maximum":65535},"players":{"type":"integer","minimum":0,"maximum":65535,"default":0},"region":{"type":"string","maxLength":32,"default":""}}
+      },
+      "HeartbeatReply": {"type":"object","required":["interval"],"properties":{"interval":{"type":"integer","format":"int64"}}},
+      "Servers": {"type":"object","required":["servers"],"properties":{"servers":{"type":"string","description":"Compact JWS, ES256."}}},
+      "News": {"type":"object","required":["news"],"properties":{"news":{"type":"string","description":"Compact JWS, ES256."}}},
+      "Visit": {"type":"object","required":["city","playerKey"],"properties":{"city":{"type":"string","format":"uuid"},"playerKey":{"$ref":"#/components/schemas/PublicKey"}}},
+      "Pass": {
+        "type": "object",
+        "required": ["pass","cityKey","person"],
+        "properties": {"pass":{"type":"string","description":"Compact JWS, ES256."},"cityKey":{"$ref":"#/components/schemas/PublicKey"},"person":{"type":"string","format":"uuid"}}
+      },
+      "Ban": {
+        "type": "object",
+        "required": ["requestId","target","actor","reason"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"target":{"type":"string","format":"uuid"},"actor":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},"reason":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},"until":{"type":["integer","null"],"format":"int64"}}
+      },
+      "Lift": {
+        "type": "object",
+        "required": ["requestId","target","actor","ban"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"target":{"type":"string","format":"uuid"},"actor":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},"ban":{"type":"string","format":"uuid"}}
+      },
+      "BanReply": {"type":"object","required":["ban","repeated"],"properties":{"ban":{"type":"string","format":"uuid"},"repeated":{"type":"boolean"}}},
+      "Erase": {
+        "type": "object",
+        "required": ["requestId","target","actor"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"target":{"type":"string","format":"uuid"},"actor":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}}
+      },
+      "StaffStay": {
+        "type": "object",
+        "required": ["requestId","target","actor","deletion"],
+        "properties": {"requestId":{"type":"string","format":"uuid"},"target":{"type":"string","format":"uuid"},"actor":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},"deletion":{"type":"string","format":"uuid"}}
+      },
+      "Removed": {"type":"object","required":["removed","repeated"],"properties":{"removed":{"type":"string","format":"uuid"},"repeated":{"type":"boolean"}}},
+      "Slots": {
+        "type": "object",
+        "required": ["capacity","active","waiting","waitMilliseconds"],
+        "properties": {"capacity":{"type":"integer","format":"int64"},"active":{"type":"integer","format":"int64"},"waiting":{"type":"integer","format":"int64"},"waitMilliseconds":{"type":"number"}}
+      },
+      "Pressure": {
+        "type": "object",
+        "required": ["shared","writer","retriedAsWriter"],
+        "properties": {"shared":{"$ref":"#/components/schemas/Slots"},"writer":{"$ref":"#/components/schemas/Slots"},"retriedAsWriter":{"type":"integer","format":"int64"}}
+      },
+      "Metrics": {
+        "type": "object",
+        "required": ["uptimeSeconds","queuedLogins","inFlight","completed","totalMilliseconds","maxMilliseconds","byStatus","database"],
+        "properties": {"uptimeSeconds":{"type":"number"},"queuedLogins":{"type":"integer","minimum":0},"inFlight":{"type":"integer","format":"int64"},"completed":{"type":"integer","format":"int64"},"totalMilliseconds":{"type":"number"},"maxMilliseconds":{"type":"number"},"byStatus":{"type":"object","additionalProperties":{"type":"integer","format":"int64"}},"database":{"$ref":"#/components/schemas/Pressure"}}
+      }
+    }
+  }
+}
