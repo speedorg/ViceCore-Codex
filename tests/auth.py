@@ -2,6 +2,7 @@
 import hashlib
 import secrets
 from concurrent.futures import ThreadPoolExecutor
+
 from cluster import ROOT, cluster, fresh, run
 from rules import set_time
 
@@ -82,12 +83,12 @@ def named_staff(c):
     target = player["account"]
     c.call("staff/metrics", c.staff, 403, get=True)
     c.call("staff/metrics", alice, get=True)
-    command = dict(target=target, actor="alice", requestId=fresh(), reason="spam")
+    command = {"target": target, "actor": "alice", "requestId": fresh(), "reason": "spam"}
     c.call("staff/ban", bob, 403, **command)
     c.call("staff/ban", alice, 403, admin=False, **command)
     ban = c.call("staff/ban", alice, **command)["ban"]
     assert c.sql("select actor from bans") == "alice"
-    lift = dict(target=target, actor="bob", requestId=fresh(), ban=ban)
+    lift = {"target": target, "actor": "bob", "requestId": fresh(), "ban": ban}
     c.call("staff/unban", alice, 403, **lift)
     c.call("staff/unban", bob, **lift)
     refresh(c, player, 401)
@@ -95,10 +96,10 @@ def named_staff(c):
     wish = c.call("me/delete", player["token"], requestId=fresh())
     player = refresh(c, player)
     assert player["deletion"] == wish["deletion"] and player["due"] == wish["due"]
-    stay = dict(target=target, actor="alice", requestId=fresh(), deletion=wish["deletion"])
+    stay = {"target": target, "actor": "alice", "requestId": fresh(), "deletion": wish["deletion"]}
     c.call("staff/stay", bob, 403, **stay)
     c.call("staff/stay", alice, **stay)
-    erase = dict(target=target, actor="bob", requestId=fresh())
+    erase = {"target": target, "actor": "bob", "requestId": fresh()}
     c.call("staff/delete", alice, 403, **erase)
     c.call("staff/delete", bob, **erase)
     refresh(c, player, 401)

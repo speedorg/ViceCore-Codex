@@ -1,6 +1,7 @@
 """Exercise offline signing-key change, interruption and replay across generations."""
 import hashlib
 import json
+
 from cluster import GATE, cluster, key, run
 from crash import kill_cli
 from recovery import issue, refused
@@ -60,7 +61,7 @@ def rotate(c):
     c.start()
     c.call("staff/metrics", c.staff, get=True)
     active = c.call("keyset", get=True)["keyset"]
-    sample = dict(root=pin, previous=previous, active=active, otherRoot=other, old=old, fresh=documents())
+    sample = {"root": pin, "previous": previous, "active": active, "otherRoot": other, "old": old, "fresh": documents()}
     print(run("dotnet", GATE, "keysets",
               input=json.dumps(sample).encode()))
     c.stop()

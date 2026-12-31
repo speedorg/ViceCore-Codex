@@ -1,11 +1,12 @@
 """Destroy a disposable primary PostgreSQL cluster and recover onto a third cluster."""
-from contextlib import contextmanager
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
 from cluster import ROOT, body, cluster, key, postgres, run
 from recovery import ban, issue, refused
 
@@ -24,10 +25,10 @@ def snapshot(c, archive):
     env = dict(c.env, PGUSER="vice", PGDATABASE="game")
     run(*cmd, env=env)
     assert archive.stat().st_mode & 0o777 == 0o600
-    retry = subprocess.run(cmd, env=env, capture_output=True)
+    retry = subprocess.run(cmd, env=env, check=False, capture_output=True)
     assert retry.returncode != 0 and b"new output path" in retry.stderr
     wrong = archive.with_suffix(".wrong")
-    result = subprocess.run([*cmd[:-1], wrong], env=dict(env, PGDATABASE="postgres"), capture_output=True)
+    result = subprocess.run([*cmd[:-1], wrong], env=dict(env, PGDATABASE="postgres"), check=False, capture_output=True)
     assert result.returncode != 0 and not wrong.exists()
     assert not list(archive.parent.glob(".partial-*"))
     print("PASS private backup, existing file preserved, wrong database refused")

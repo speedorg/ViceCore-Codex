@@ -1,6 +1,7 @@
 """Smoke-test a locally built API image without a network or published ports."""
 import os
 import subprocess
+
 from cluster import cluster
 
 CHECK = r'''

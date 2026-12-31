@@ -4,7 +4,6 @@ import contextlib
 import copy
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import tempfile
@@ -12,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "src/Api/bin/Debug/net10.0/Api.dll"
@@ -48,7 +48,7 @@ def listeners(preview=None):
     player, staff = preview or port(), port()
     while staff == player:
         staff = port()
-    return dict(VICE_PORT=str(player), VICE_STAFF_PORT=str(staff))
+    return {"VICE_PORT": str(player), "VICE_STAFF_PORT": str(staff)}
 
 
 class Cluster:
@@ -152,7 +152,7 @@ class Cluster:
         return self.call("token", steamId=str(steam), expect=expect)
 
     def city(self, owner, name):
-        info = dict(name=name, cityKey=key()[0], requestId=fresh())
+        info = {"name": name, "cityKey": key()[0], "requestId": fresh()}
         result = self.call("communities/register", owner, **info)
         assert self.call("communities/register", owner, **info) == dict(result, repeated=True, secret=None)
         return result | info

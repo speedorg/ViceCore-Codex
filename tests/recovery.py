@@ -1,6 +1,7 @@
 """Black-box recovery and a city process using keys and responses from HTTP."""
 import json
 import subprocess
+
 from cluster import API, GATE, body, cluster, fresh, key, run
 
 
@@ -8,14 +9,14 @@ def join(c, city, ticket, secret, blocked=None, renew=False):
     keys = c.call("keys", get=True)
     with subprocess.Popen(["dotnet", GATE, "verify"], text=True, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as proc:
-        message = dict(city=city["city"], cityKey=city["cityKey"], person=ticket["person"],
-                       passKey=keys["pass"], newsKey=keys["news"], player=secret)
+        message = {"city": city["city"], "cityKey": city["cityKey"], "person": ticket["person"],
+                   "passKey": keys["pass"], "newsKey": keys["news"], "player": secret}
         message["pass"] = ticket["pass"]
         print(json.dumps(message), file=proc.stdin, flush=True)
         ask = proc.stdout.readline().strip()
         assert ask, "offline pass rejected"
         page = c.page(city, ask=ask)
-        print(json.dumps(dict(news=page, blocked=blocked, renew=renew)), file=proc.stdin, flush=True)
+        print(json.dumps({"news": page, "blocked": blocked, "renew": renew}), file=proc.stdin, flush=True)
         assert proc.wait(8) == 0
         verified = proc.stdout.read().strip()
         if blocked or renew:
@@ -35,7 +36,7 @@ def ban(c, user, until=None):
 
 
 def refused(c, command):
-    result = subprocess.run(["dotnet", API, command], env=c.env, capture_output=True)
+    result = subprocess.run(["dotnet", API, command], env=c.env, check=False, capture_output=True)
     assert result.returncode and b"Database and journal do not match" in result.stderr, result
 
 
@@ -81,7 +82,7 @@ def restore(c):
     assert [i["kind"] for i in before["items"]] == ["banned", "gone"]
     assert before["items"][0]["person"] == old_ban["person"]
     late = c.city(owner["token"], "South")
-    rotation = dict(city=late["city"], cityKey=key()[0], requestId=fresh())
+    rotation = {"city": late["city"], "cityKey": key()[0], "requestId": fresh()}
     new_secret = c.call("communities/new-key", owner["token"], **rotation)["secret"]
     pending = c.login(7105)
     wish = c.call("me/delete", pending["token"], requestId=fresh())
@@ -96,7 +97,7 @@ def restore(c):
         assert c.sql("select count(*) from sessions") == "0"
         assert c.sql(f"select count(*) from accounts where id='{erased['account']}'") == "0"
         assert c.sql(f"select count(*) from members where person='{old_card['person']}'") == "0"
-        assert c.sql("select count(*) from members where player_key='%s'" % latest_key) == "1"
+        assert c.sql(f"select count(*) from members where player_key='{latest_key}'") == "1"
         assert c.start()["epoch"] == epoch
         for stale in (owner, player, banned, erased, pending):
             assert c.call("me", stale["token"], 401)["error"] == "session-over"
@@ -114,7 +115,7 @@ def restore(c):
         owner_again = c.login(7101)
         assert owner_again["account"] == owner["account"]
         reply = c.call("communities/new-key", owner_again["token"], **rotation)
-        assert reply == dict(city=late["city"], repeated=True, secret=None)
+        assert reply == {"city": late["city"], "repeated": True, "secret": None}
         c.call("alive", late["secret"], 403, city=late["city"], port=6001)
         c.call("alive", new_secret, city=late["city"], port=6001)
         join(c, a, first, secret, renew=True)

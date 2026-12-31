@@ -5,6 +5,7 @@ import http.client
 import subprocess
 import time
 import urllib.error
+
 from cluster import API, body, cluster, fresh, key
 from recovery import issue, join, refused
 
@@ -43,7 +44,7 @@ def crash(c, committed):
     pub, secret = key()
     card = issue(c, player, a, pub)
     issue(c, player, b, key()[0])
-    request = dict(target=player["account"], actor="staff-2", reason="abuse", requestId=fresh())
+    request = {"target": player["account"], "actor": "staff-2", "reason": "abuse", "requestId": fresh()}
     tip = int(c.sql("select max(seq) from journal", "recovery"))
     db, table, query = ("recovery", "journal", "insert into journal") if committed else (
         "game", "sessions", "delete from sessions")
@@ -105,15 +106,14 @@ def crash(c, committed):
 
 @contextlib.contextmanager
 def kill_cli(c, command, db, table, query):
-    with held(c, db, table):
-        with subprocess.Popen(["dotnet", API, command], env=c.env) as proc:
-            try:
-                pid = waiting(c, db, query)
-                yield
-            finally:
-                proc.kill()
-                assert proc.wait(5) == -9
-            c.sql(f"select pg_cancel_backend({pid})")
+    with held(c, db, table), subprocess.Popen(["dotnet", API, command], env=c.env) as proc:
+        try:
+            pid = waiting(c, db, query)
+            yield
+        finally:
+            proc.kill()
+            assert proc.wait(5) == -9
+        c.sql(f"select pg_cancel_backend({pid})")
 
 
 def interrupted_init(c):
@@ -148,15 +148,14 @@ def interrupted_restore(c):
 def lost_connection(c):
     original = set(c.sql("select id from accounts").splitlines())
     before = int(c.sql("select max(seq) from journal", "recovery"))
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        with held(c, "recovery", "journal"):
-            job = pool.submit(c.login, 678, 503)
-            pid = waiting(c, "recovery", "insert into journal")
-            assert not job.done()
-            account, = set(c.sql("select id from accounts").splitlines()) - original
-            assert c.sql("select sent from head") == "f"
-            assert c.sql(f"select pg_terminate_backend({pid})") == "t"
-            assert job.result(timeout=5)["error"] == "try-again"
+    with concurrent.futures.ThreadPoolExecutor() as pool, held(c, "recovery", "journal"):
+        job = pool.submit(c.login, 678, 503)
+        pid = waiting(c, "recovery", "insert into journal")
+        assert not job.done()
+        account, = set(c.sql("select id from accounts").splitlines()) - original
+        assert c.sql("select sent from head") == "f"
+        assert c.sql(f"select pg_terminate_backend({pid})") == "t"
+        assert job.result(timeout=5)["error"] == "try-again"
     assert int(c.sql("select max(seq) from journal", "recovery")) == before
     c.call("well", get=True)
     assert c.sql("select sent from head") == "t"

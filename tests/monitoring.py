@@ -1,9 +1,10 @@
 """Probe the private metrics listener while real HTTP work stalls or fails."""
+import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
-import json
-import time
+
 from cluster import cluster
 from crash import held, waiting
 

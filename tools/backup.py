@@ -1,9 +1,9 @@
 """Publish one private, verified PostgreSQL custom archive without overwriting an earlier one."""
 import argparse
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 
 def backup(target):
