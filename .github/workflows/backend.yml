@@ -1,0 +1,55 @@
+name: Backend
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      soak_minutes:
+        description: Optional load test in minutes (0 to 10)
+        default: '0'
+        type: choice
+        options: ['0', '1', '5', '10']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: backend-verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Select PostgreSQL server and matching client tools
+        run: |
+          pg_bin=$(find /usr/lib/postgresql -name initdb -type f | sort -V | tail -1)
+          test -x "$pg_bin"
+          "$pg_bin" --version
+          dirname "$pg_bin" >> "$GITHUB_PATH"
+      - name: Build and run isolated PostgreSQL tests
+        run: bash tests/run.sh
+      - name: Release build
+        run: dotnet build Vice.slnx --no-restore -c Release -warnaserror
+      - name: Test the deployable image with no network
+        run: |
+          docker build -t vice-api:verify .
+          python3 -Bu tests/container.py
+      - name: Optional mixed load
+        if: github.event_name == 'workflow_dispatch' && inputs.soak_minutes != '0'
+        env:
+          MINUTES: ${{ inputs.soak_minutes }}
+        run: python3 -Bu tests/soak.py --seconds "$((MINUTES * 60))"
