@@ -10,10 +10,10 @@ from recovery import issue, join, refused
 
 
 @contextlib.contextmanager
-def held(c, database, table):
+def held(c, database, table, mode="share"):
     with subprocess.Popen(["psql", "-XAtq", "-d", database, "-vON_ERROR_STOP=1"], env=c.env,
                           text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
-        print(f"begin; lock table {table} in share mode; select 'held';", file=p.stdin, flush=True)
+        print(f"begin; lock table {table} in {mode} mode; select 'held';", file=p.stdin, flush=True)
         assert p.stdout.readline().strip() == "held"
         try:
             yield

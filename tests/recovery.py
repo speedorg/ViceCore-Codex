@@ -90,9 +90,7 @@ def restore(c):
 
     latest_key = pub
     for n, epoch in ((1, 2), (2, 3)):
-        c.db("copy" + str(n))
-        run("createdb", c.database, env=c.env)
-        run("psql", "-Xq", "-d", c.database, "-vON_ERROR_STOP=1", "-f", backup, env=c.env)
+        c.restore_sql(f"copy{n}", backup)
         refused(c, "check")
         assert json.loads(c.cli("restore"))["Epoch"] == epoch
         assert c.sql("select count(*) from sessions") == "0"
@@ -113,7 +111,10 @@ def restore(c):
         assert c.login(7105)["deletion"] == wish["deletion"]
         assert body(c.page(a))["items"] == before["items"]
         assert not body(c.page(a, before["next"]))["items"]
-        assert c.login(7101)["account"] == owner["account"]
+        owner_again = c.login(7101)
+        assert owner_again["account"] == owner["account"]
+        reply = c.call("communities/new-key", owner_again["token"], **rotation)
+        assert reply == dict(city=late["city"], repeated=True, secret=None)
         c.call("alive", late["secret"], 403, city=late["city"], port=6001)
         c.call("alive", new_secret, city=late["city"], port=6001)
         join(c, a, first, secret, renew=True)

@@ -1,15 +1,15 @@
 """Exercise offline signing-key change, interruption and replay across generations."""
+import hashlib
 import json
-import subprocess
-from cluster import API, GATE, cluster, key, run
-from crash import held, waiting
+from cluster import GATE, cluster, key, run
+from crash import kill_cli
 from recovery import issue, refused
 
 
 def rotate(c):
     root = c.root / "offline.pem"
-    pin = run("dotnet", API, "root", root, env=c.env)
-    other = run("dotnet", API, "root", c.root / "other.pem", env=c.env)
+    pin = c.cli("root", root)
+    other = c.cli("root", c.root / "other.pem")
     c.call("keyset", expect=404, get=True)
     owner = c.login(1001)
     city = c.city(owner["token"], "North")
@@ -27,11 +27,15 @@ def rotate(c):
     def prepare(n):
         old = c.env["VICE_KEYS"]
         new = c.root / f"generation{n}"
-        run("dotnet", API, "rotate", root, new, env=c.env)
+        c.cli("rotate", root, new)
         c.env["VICE_KEYS"] = str(new)
         refused(c, "check")
         return old
 
+    operators = c.keys / "staff.d"
+    operators.mkdir()
+    (operators / "mod").write_text(hashlib.sha256(c.staff.encode()).hexdigest())
+    c.env["VICE_STAFF_MODE"] = "named"
     first = prepare(1)
     c.cli("activate")
     assert c.call("well", get=True, expect=503)["error"] == "try-again"
@@ -42,15 +46,8 @@ def rotate(c):
     old = documents()
     c.stop()
     second = prepare(2)
-    with held(c, "recovery", "journal"):
-        with subprocess.Popen(["dotnet", API, "activate"], env=c.env) as proc:
-            try:
-                pid = waiting(c, "recovery", "insert into journal")
-                assert c.sql("select sent from head") == "f"
-            finally:
-                proc.kill()
-                proc.wait()
-            c.sql(f"select pg_cancel_backend({pid})")
+    with kill_cli(c, "activate", "recovery", "journal", "insert into journal"):
+        assert c.sql("select sent from head") == "f"
     c.cli("check")
     seq = c.sql("select seq from head")
     c.cli("activate")
@@ -61,14 +58,13 @@ def rotate(c):
         refused(c, "check")
     c.env["VICE_KEYS"] = latest
     c.start()
+    c.call("staff/metrics", c.staff, get=True)
     active = c.call("keyset", get=True)["keyset"]
     sample = dict(root=pin, previous=previous, active=active, otherRoot=other, old=old, fresh=documents())
     print(run("dotnet", GATE, "keysets",
               input=json.dumps(sample).encode()))
     c.stop()
-    c.db("pre_rotation")
-    run("createdb", c.database, env=c.env)
-    run("psql", "-Xq", "-d", c.database, "-vON_ERROR_STOP=1", "-f", archive, env=c.env)
+    c.restore_sql("pre_rotation", archive)
     c.cli("restore")
     c.cli("check")
     c.start()

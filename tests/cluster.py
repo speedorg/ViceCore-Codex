@@ -75,8 +75,13 @@ class Cluster:
     def sql(self, statement, name=None):
         return run("psql", "-XAtq", "-vON_ERROR_STOP=1", "-d", name or self.database, "-c", statement, env=self.env)
 
-    def cli(self, command):
-        return run("dotnet", API, command, env=self.env)
+    def cli(self, *args):
+        return run("dotnet", API, *args, env=self.env)
+
+    def restore_sql(self, name, backup):
+        self.db(name)
+        run("createdb", name, env=self.env)
+        run("psql", "-Xq", "-d", name, "-vON_ERROR_STOP=1", "-f", backup, env=self.env)
 
     def install(self, initialize):
         self.sql("create role vice login", "postgres")

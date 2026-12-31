@@ -1,5 +1,7 @@
 """Probe the private metrics listener while real HTTP work stalls or fails."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.client import HTTPConnection
 import json
 import time
 from cluster import cluster
@@ -12,10 +14,14 @@ def monitoring(c):
     c.start()
     route = "staff/metrics"
 
-    def snapshot():
-        data = c.call(route, get=True)
-        assert sum(data["byStatus"].values()) == data["completed"]
-        return data
+    def until(ready):
+        for _ in range(200):
+            data = c.call(route, get=True)
+            assert sum(data["byStatus"].values()) == data["completed"]
+            if ready(data):
+                return data
+            time.sleep(.01)
+        raise AssertionError(data)
 
     c.call(route, c.staff, 403, get=True, admin=False)
     c.call(route, "", 403, get=True)
@@ -26,14 +32,14 @@ def monitoring(c):
             waiting(c, "game", "insert into sessions")
             queued = pool.submit(c.call, "logout", "expired", 401)
             reading = pool.submit(c.call, "well", get=True)
-            for _ in range(100):
-                stats = snapshot()
-                db = stats["database"]
-                if db["writer"]["waiting"] == 1 and db["shared"]["active"] == 1:
-                    break
-                time.sleep(.01)
-            assert stats["inFlight"] == 3 and db["writer"]["active"] == 1
-            assert db["writer"]["waiting"] == 1 and db["shared"]["active"] == 1
+            stats = until(lambda d: d["database"]["writer"]["waiting"] == 1
+                          and d["database"]["shared"]["active"] == 1)
+            assert stats["inFlight"] == 3 and stats["database"]["writer"]["active"] == 1
+            with closing(HTTPConnection("127.0.0.1", int(c.env["VICE_PORT"]), timeout=5)) as client:
+                client.request("POST", "/v1/logout")
+                until(lambda d: d["database"]["writer"]["waiting"] == 2)
+            after = until(lambda d: d["byStatus"].get("499") == 1)
+            assert after["database"]["writer"]["waiting"] == 1
             assert not any(x.done() for x in (job, queued, reading))
         player = job.result(timeout=5)
         assert queued.result(5)["error"] == "session-over"
@@ -45,20 +51,16 @@ def monitoring(c):
     c.sql("alter database recovery allow_connections false")
     try:
         assert c.call("well", get=True, expect=503)["error"] == "try-again"
-        for _ in range(100):
-            stats = snapshot()
-            if not stats["inFlight"]:
-                break
-            time.sleep(.01)
+        stats = until(lambda d: not d["inFlight"])
         assert stats["inFlight"] == 0 and stats["uptimeSeconds"] > 0
         assert stats["totalMilliseconds"] >= stats["maxMilliseconds"] > 0
-        assert stats["byStatus"] == {"200": 35, "401": 1, "429": 1, "503": 1}
+        assert stats["byStatus"] == {"200": 35, "401": 1, "429": 1, "499": 1, "503": 1}
         assert stats["database"]["writer"]["waitMilliseconds"] > 0
         for mode in ("writer", "shared"):
             assert stats["database"][mode]["active"] == stats["database"][mode]["waiting"] == 0
         for value in (player["account"], player["token"], c.staff, "367812345"):
             assert value not in json.dumps(stats)
-        print("PASS staff-only metrics during blocked login and outage, concurrent counts, 429 and 503")
+        print("PASS staff-only metrics during blocked login and outage, queued cancellation, 429, 499 and 503")
     finally:
         c.sql("alter database recovery allow_connections true")
 

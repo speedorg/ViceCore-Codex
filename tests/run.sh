@@ -8,6 +8,7 @@ if ! command -v initdb >/dev/null; then
 fi
 dotnet build Vice.slnx -warnaserror
 dotnet test --no-build --project tests/Checks/Checks.csproj
+python3 -Bu tests/status.py
 python3 -Bu tests/rules.py
 python3 -Bu tests/recovery.py
 python3 -Bu tests/crash.py

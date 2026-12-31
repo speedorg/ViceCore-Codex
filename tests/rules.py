@@ -35,13 +35,22 @@ def cases(c):
     assert len(servers()) == 2
     assert all(x["address"] == "ip:127.0.0.1:7777" and x["region"] == "EU" for x in servers())
     assert "secret" not in str(servers()) and owner["account"] not in str(servers())
+    for invalid in (" ", "X" * 41, "bad\nname"):
+        c.call("communities/register", token, 400, requestId=fresh(), name=invalid, cityKey=a["cityKey"])
     c.call("alive", u, 403, city=a["city"], port=9001)
+    c.call("alive", a["secret"], 400, city=a["city"], port=65536)
+    for after, ask, error in ((-1, "ok", "bad-request"), (0, "!", "bad-request"), (1, "ok", "orders-missing")):
+        path = f"news?city={a['city']}&after={after}&ask={ask}"
+        assert c.call(path, a["secret"], 400, get=True)["error"] == error
     c.call("me", a["secret"], 401)
     c.call("communities/close", u, 403, city=a["city"], requestId=fresh())
     c.call("me/delete", token, 409, requestId=fresh())
     c.call("pass", u, 400, city=a["city"], playerKey="x")
     c.call("me", u, 403, admin=True)
     short = dict(target=user["account"], actor="mod", reason="grief", requestId=fresh(), until=now+3600)
+    for field in ("actor", "reason"):
+        c.call("staff/ban", expect=400, **{**short, field: "invalid code"})
+    c.call("staff/delete", expect=404, requestId=fresh(), actor="mod", target=fresh())
     c.call("staff/ban", u, 403, **short)
     c.call("staff/ban", c.staff, 403, admin=False, **short)
     assert c.call("me", u)["account"] == user["account"]
